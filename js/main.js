@@ -1,112 +1,151 @@
-/* Front door. The small script in <head> already chose between the 3D setup and going straight in
-   (phones, lite mode, no WebGL, direct link to a section); this file runs the setup. */
+/* Front door. The small script in <head> already chose between the 3D desk and the plain desktop.
+   data-view: "setup" sitting back, the whole desk     "screen" leaning in on the monitor     "os" no 3D */
+import { createOS, resolve } from "./os/shell.js";
+import { startLive } from "./os/live.js";
+
 const root = document.documentElement, $ = id => document.getElementById(id);
-const setup = $("setup"), door = $("screen-btn"), log = $("boot-log"), bar = $("boot-bar"), back = $("to-setup");
+const setup = $("setup"), osEl = $("os"), door = $("screen-btn"), bubble = $("bubble"), hint = $("su-hint"), bar = $("boot-bar"), log = $("boot-log");
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const view = v => { if (v) { root.dataset.view = v; osEl.inert = v === "setup"; } return root.dataset.view; };
 
-let scene = null, loading = null, open = false, gone = false;
+let scene = null, loading = null, wanted = false, coming = "";
+let webgl = root.dataset.webgl === "1", lite = root.classList.contains("lite");
 
-/* ---------- waiting screen ---------- */
-const lines = [];
-function step(label, k) {
-  if (lines.length) lines[lines.length - 1].ok = true;
-  if (k < 1) lines.push({ label, ok: false });
-  log.replaceChildren(...lines.map(l => {
-    const d = document.createElement("div"), b = document.createElement("b"), i = document.createElement("i");
-    b.textContent = l.ok ? "[ ok ] " : "[ .. ] "; i.textContent = l.label;
-    d.append(b, i); return d;
-  }));
-  bar.firstElementChild.style.transform = "scaleX(" + k + ")";
-  bar.setAttribute("aria-valuenow", Math.round(k * 100));
+const os = createOS(osEl, {
+  canLeave: () => webgl && !lite,
+  leave: () => { if (view() === "screen") sitBack(); else if (view() === "os" && webgl && !lite) arrive(); },
+  replay: () => { if (!webgl || lite) return; os.lock(); hint.textContent = ""; if (view() === "os") arrive(); else sitBack(true); },
+  isLite: () => lite,
+  setLite
+});
+
+// ------------------------------------------------------------------ how big the desktop is on the page
+/* leaning in, the monitor fills most of the window but not all of it: its frame and the room stay in sight */
+function size() {
+  const vw = innerWidth, vh = innerHeight, r = 1920 / 1080;
+  let h = Math.min(vh * .87, vw * .93 / r);
+  h = Math.round(h); h -= (vh - h) % 2;
+  let w = Math.round(h * r); w -= (vw - w) % 2;            // even margins: the text lands on whole pixels
+  return { w, h };
+}
+function fit() {
+  if (view() === "os") { osEl.style.width = osEl.style.height = osEl.style.transform = ""; }
+  else { const s = size(); osEl.style.width = s.w + "px"; osEl.style.height = s.h + "px"; }
+  os.resize();
+}
+function place(matrix, r, top, lean) {
+  if (view() === "os") return;
+  const s = size();
+  osEl.style.transform = matrix || `translate(${(innerWidth - s.w) / 2}px,${(innerHeight - s.h) / 2}px)`;
+  osEl.style.opacity = scene ? Math.min(1, scene.power * 1.4) : 1;       // the panel lights up with the others
+  if (view() === "screen" && coming && lean > .84) {        // close enough: the lock screen slides away, then the first window opens
+    os.unlock();
+    if (lean === 1) { const first = coming === "first"; coming = ""; if (first && !os.wm.active) os.open("about"); }
+  }
+  if (view() !== "setup") return;
+  door.style.width = r.w + "px"; door.style.height = r.h + "px"; door.style.transform = `translate(${r.x}px,${r.y}px)`;
+  bubble.style.transform = `translate(${top.x}px,${top.y - 16}px)`;
+  bubble.style.opacity = Math.max(0, 1 - lean * 5);
 }
 
+// ------------------------------------------------------------------ the 3D desk
+function step(label, k) { log.textContent = label; bar.firstElementChild.style.transform = `scaleX(${k})`; bar.setAttribute("aria-valuenow", Math.round(k * 100)); }
 function load() {
   if (loading) return loading;
-  step("ayka@dev, 3d setup", .05);
-  loading = import("./setup/scene.js")
-    .then(m => m.createScene({
-      canvas: $("setup-cv"), still, step, aborted: () => gone,
-      rect: r => { door.style.width = r.w + "px"; door.style.height = r.h + "px"; door.style.transform = `translate(${r.x}px,${r.y}px)`; }
-    }))
+  step("Getting the room ready", .06);
+  return loading = import("./setup/scene.js")
+    .then(m => Promise.race([document.fonts ? document.fonts.load('600 40px "IBM Plex Sans"') : 0, new Promise(r => setTimeout(r, 900))]).then(() => m))
+    .then(m => m.createScene({ canvas: $("setup-cv"), still, size, place, step, aborted: () => !wanted }))
     .then(s => { scene = window.aykaScene = s; setup.classList.add("ready"); return s; });
-  return loading;
 }
-
-/* ---------- in and out ---------- */
-function tell(v) { dispatchEvent(new CustomEvent("ayka-setup", { detail: v })); }
-
-function show() {
-  open = true; gone = false;
-  root.dataset.view = "setup";
-  setup.classList.remove("leaving");
-  tell(true);
-  load().then(s => { if (open) { s.resize(); s.start(); } }, fail);
+function arrive() {
+  wanted = true; view("setup"); fit(); say();
+  load().then(s => { if (!wanted) return; s.resize(); s.focus(false); s.replay(); s.start(); }, fail);
 }
-function enter() {
-  if (!open) return;
-  open = false;
-  gone = !scene;                  // still loading: give up, it starts again if the visitor comes back
-  if (gone) { loading = null; lines.length = 0; }
-  const leave = () => {
-    if (open) return;
-    if (scene) scene.stop();
-    root.dataset.view = "site";
-    tell(false);
-  };
-  if (still || !scene) return leave();
-  setup.classList.add("leaving");
-  setTimeout(leave, 360);
+function say() {
+  bubble.firstElementChild.textContent = os.locked ? "Click to log in" : "Click to go back in";
+  door.setAttribute("aria-label", bubble.firstElementChild.textContent + ": ayka's desktop");
+  hint.textContent = "Drag to look around";
 }
-/* no 3D after all (driver, memory, network): the site works without it */
-function fail(e) {
+/* click on the monitor: lean in, and the lock screen slides away once we are close */
+function leanIn(straight) {                 // straight: an app is about to open, no welcome
+  if (view() !== "setup" || !scene) return;
+  coming = straight ? "" : os.locked ? "first" : "again";
+  if (straight) os.unlock();
+  view("screen"); hint.textContent = "Click outside the screen to sit back";
+  scene.focus(true);
+}
+function sitBack(again) {
+  if (view() !== "screen") return;
+  if (document.activeElement) document.activeElement.blur();
+  coming = ""; view("setup"); say(); scene.focus(false);
+  if (again) scene.replay();
+}
+/* the desktop on the whole page: phones, lite mode, no WebGL, or "Skip 3D" */
+function plain() {
+  wanted = false;
+  if (scene) scene.stop(); else { loading = null; }
+  view("os"); fit(); os.unlock();
+}
+function fail(e) {                         // driver, memory, network: the desktop works without the room
   if (e && e.message === "aborted") return;
-  console.warn("3D setup unavailable:", e);
-  loading = null; back.hidden = true;
-  if (open) { open = false; root.dataset.view = "site"; tell(false); }
+  console.warn("3D desk unavailable:", e);
+  scene = null; loading = null; webgl = false; plain();
+}
+function setLite(v) {
+  lite = v;
+  try { localStorage.setItem("ayka-lite", v === (root.dataset.auto === "1") ? "" : v ? "1" : "0"); } catch (e) {}
+  root.classList.toggle("lite", v);
+  dispatchEvent(new CustomEvent("ayka-lite"));
+  if (v && view() !== "os") plain();
+  os.toast(v ? "Lite mode is on" : webgl ? "Lite mode is off. The desk is one click away in Start" : "Lite mode is off");
 }
 
-/* ---------- pointer: look around, click the screen ---------- */
+// ------------------------------------------------------------------ pointer
 let from = null, moved = 0;
-setup.addEventListener("pointermove", e => {
-  if (!scene) return;
+addEventListener("pointermove", e => {
+  if (!scene || view() === "os") return;
   scene.point(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
   if (!from) return;
   const dx = e.clientX - from.x, dy = e.clientY - from.y;
   moved += Math.abs(dx) + Math.abs(dy); from = { x: e.clientX, y: e.clientY };
   if (moved > 6) { setup.classList.add("dragging"); scene.drag(dx, dy); }
 });
-setup.addEventListener("pointerdown", e => { if (e.button === 0) { from = { x: e.clientX, y: e.clientY }; moved = 0; if (scene) scene.press(1); } });
-const release = () => { from = null; setup.classList.remove("dragging"); if (scene) scene.press(0); };
-addEventListener("pointerup", release); addEventListener("pointercancel", release);
+const grab = e => { if (e.button || view() !== "setup") return; from = { x: e.clientX, y: e.clientY }; moved = 0; };
+setup.addEventListener("pointerdown", grab); door.addEventListener("pointerdown", grab);
+addEventListener("pointerdown", () => scene && scene.press(1));
+const drop = () => { from = null; setup.classList.remove("dragging"); if (scene) scene.press(0); };
+addEventListener("pointerup", drop); addEventListener("pointercancel", drop);
 
-door.addEventListener("click", e => { if (e.detail === 0 || moved <= 6) enter(); });
-door.addEventListener("pointerenter", () => scene && scene.hover(true));
-door.addEventListener("pointerleave", () => scene && scene.hover(false));
-door.addEventListener("focus", () => scene && door.matches(":focus-visible") && scene.hover(true));
-door.addEventListener("blur", () => scene && scene.hover(false));
-$("su-skip").addEventListener("click", enter);
-back.addEventListener("click", show);
+door.addEventListener("click", e => { if (e.detail === 0 || moved <= 6) leanIn(); });
+for (const t of ["pointerenter", "focus"]) door.addEventListener(t, () => bubble.classList.add("hot"));
+for (const t of ["pointerleave", "blur"]) door.addEventListener(t, () => bubble.classList.remove("hot"));
+setup.addEventListener("click", e => { if (view() === "screen" && !e.target.closest("button")) sitBack(); });
+$("su-skip").addEventListener("click", plain);
 
-/* ---------- keyboard ---------- */
+// ------------------------------------------------------------------ keyboard
 const ARROWS = { ArrowLeft: [-40, 0], ArrowRight: [40, 0], ArrowUp: [0, 30], ArrowDown: [0, -30] };
 addEventListener("keydown", e => {
-  if (!open || !$("game").hidden) return;
-  e.stopPropagation();                       // the page underneath has its own shortcuts
+  if (!$("game").hidden) return;
+  if (view() !== "setup") return os.key(e);
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const onButton = e.target.closest && e.target.closest("button");
-  if (e.key === "Escape" || (e.key === "Enter" && !onButton)) { e.preventDefault(); enter(); }
-  else if (ARROWS[e.key] && scene) { e.preventDefault(); scene.drag(...ARROWS[e.key]); }
-  else if (e.key === "Home" && scene) scene.recentre();
-}, true);
-for (const t of ["wheel", "touchstart", "touchmove", "touchend"])
-  addEventListener(t, e => { if (open && $("game").hidden) e.stopPropagation(); }, { capture: true, passive: true });
+  if (!scene) { if (e.key === "Escape") plain(); return; }
+  if (e.key === "Enter" && !onButton) { e.preventDefault(); leanIn(); }
+  else if (/^[1-6t]$/i.test(e.key)) { leanIn(true); os.key(e); }
+  else if (ARROWS[e.key]) { e.preventDefault(); scene.drag(...ARROWS[e.key]); }
+  else if (e.key === "Home") scene.recentre();
+  else if (e.key.toLowerCase() === "r" && !still) { os.lock(); say(); scene.replay(); }
+});
 
-/* ---------- nothing to draw when nobody is looking ---------- */
-const wake = () => { if (!scene || !open) return; document.hidden || !$("game").hidden ? scene.stop() : scene.start(); };
+// ------------------------------------------------------------------ housekeeping
+const wake = () => { if (scene && view() !== "os") document.hidden || !$("game").hidden ? scene.stop() : scene.start(); };
 document.addEventListener("visibilitychange", wake);
 addEventListener("ayka-game", () => setTimeout(wake, 0));
-addEventListener("resize", () => { if (scene && open) scene.resize(); });
-$("setup-cv").addEventListener("webglcontextlost", e => { e.preventDefault(); scene = null; fail(new Error("context lost")); });
+addEventListener("resize", () => { fit(); if (scene && view() !== "os") scene.resize(); });
+$("setup-cv").addEventListener("webglcontextlost", e => { e.preventDefault(); if (scene) scene.stop(); fail(new Error("context lost")); });
+addEventListener("hashchange", () => { const id = resolve(location.hash.slice(1)); if (id) { if (view() === "setup") leanIn(true); os.unlock(); os.open(id); } });
 
-back.hidden = root.dataset.can3d !== "1";
-if (root.dataset.view === "setup") show();
+startLive();
+if (view() === "setup") arrive();
+else { plain(); const id = resolve(location.hash.slice(1)); if (id) os.open(id); else if (innerWidth >= 700) os.open("about"); }

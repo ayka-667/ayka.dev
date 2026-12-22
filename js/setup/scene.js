@@ -11,9 +11,13 @@ const FOV = 36;
 /* let the page breathe between two heavy steps */
 const breath = () => new Promise(r => setTimeout(r, 0));
 
-/* opt: canvas, still (no animation at all), step(label, done 0..1), rect(cssRect of the centre screen), aborted() */
+/* opt: canvas, still (no animation at all), step(label, done 0..1), aborted(),
+        place(matrix, rect, top): where the middle screen is on the page. The OS is real HTML laid on that glass:
+        matrix is the CSS matrix3d that maps a box of size() pixels onto it.
+   focus(true) leans in until the screen is exactly size() pixels big, facing the visitor; the room stays around it. */
 export async function createScene(opt) {
   const { canvas, still } = opt;
+  let size = opt.size();
   const step = async (label, k) => { opt.step(label, k); await breath(); if (opt.aborted()) throw new Error("aborted"); };
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -38,7 +42,7 @@ export async function createScene(opt) {
   Object.assign(key.shadow.camera, { left: -2.4, right: 2.4, top: 2.4, bottom: -1.5, near: 0.5, far: 9 });
   key.shadow.radius = 5; key.shadow.bias = -0.0005;
   scene.add(key);
-  await step("light", .2);
+  await step("Switching the lights on", .2);
 
   const pmrem = new T.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new T.RoomEnvironment(), 0.04).texture;
@@ -46,7 +50,7 @@ export async function createScene(opt) {
   const props = createProps(renderer);
   const { anim, M, std, mesh, RB, canvasTex, noise, glowTex, parquetTex, plasterTex, deskTex } = props;
   const room = new T.Group(); scene.add(room);
-  await step("wood, plaster, moss", .34);
+  await step("Sanding the desk", .34);
 
   // ---- monitors on an arc, screens facing the chair
   const screens = createScreens();
@@ -67,7 +71,7 @@ export async function createScene(opt) {
     const neck = y - .02;
     mesh(new T.BoxGeometry(.035, neck, .02), M.metal, 0, -y + neck / 2 + .01, -.05, root);
     for (const s of [-1, 1]) mesh(new T.BoxGeometry(.03, .008, .18), M.metal, s * .05, -y + .004, -.02, root).rotation.y = s * .6;
-    const map = tex(i < 0 ? screens.left : i > 0 ? screens.right : screens.centre);
+    const map = i ? tex(i < 0 ? screens.left : screens.right) : null;      // the middle one is covered by the OS
     const mat = new T.MeshBasicMaterial({ map, toneMapped: false, fog: false, color: 0x000000 });
     const face = mesh(new T.PlaneGeometry(SCREEN_W, SCREEN_H), mat, 0, 0, .0094, root, false);
     face.userData.live = true;
@@ -82,7 +86,7 @@ export async function createScene(opt) {
   const screenLight = new T.PointLight(0xffb070, 0, 1.5, 2);
   screenLight.position.set(0, .22, .3);
   scene.add(screenLight);
-  await step("three 24\" screens", .46);
+  await step("Plugging in three screens", .46);
 
   // ---- desk
   const { pc, H: PH } = props.buildPC();
@@ -98,7 +102,7 @@ export async function createScene(opt) {
   mesh(RB(deskW - .25, .04, .03, .005), M.steelFrame, deskX, -.06, zB + .08, room);
   props.ledStrip([V(deskL + .05, -.038, zB + .015), V(deskR - .05, -.038, zB + .015)], .02, .007, .5, room);
   pc.position.set(towerX, PH / 2 + .012, -.12); pc.rotation.y = .6; room.add(pc);
-  await step("pc, fans spinning up", .58);
+  await step("Starting the PC", .58);
 
   const matZ = zF - .24;
   const cloth = canvasTex(512, 256, (g, w, h) => {
@@ -116,7 +120,7 @@ export async function createScene(opt) {
   mesh(new T.CircleGeometry(.039, 32).rotateX(-Math.PI / 2), std({ color: 0x24150c, roughness: .1 }), 0, .08, 0, mug, false);
   mesh(new T.TorusGeometry(.022, .006, 10, 24, Math.PI), mugMat, .042, .05, 0, mug).rotation.z = -Math.PI / 2;
   mug.position.set(deskL + .32, .001, zF - .2); room.add(mug);
-  await step("87 keys, one mouse", .7);
+  await step("Placing 87 keys", .7);
 
   // ---- room
   parquetTex.repeat.set(6, 6); plasterTex.repeat.set(20, 10);
@@ -130,11 +134,11 @@ export async function createScene(opt) {
   const rack = props.buildKatanaRack(); rack.position.set(0, topY + .3, WALL_Z); room.add(rack);
   const under = new T.PointLight(0xff9a3c, 1, 1.4, 2); under.position.set(deskX, -.2, zB + .05);
   scene.add(under); anim.rgbLights.push({ light: under, phase: 0, base: .8 });
-  await step("plants, katanas", .82);
+  await step("Watering the plants", .82);
 
   bake(room);
   renderer.shadowMap.needsUpdate = true;
-  await step("shadows", .9);
+  await step("Waiting for the sun to set", .9);
 
   // =================================================================== camera
   const view = { yaw: .34, pitch: .3, dist: 3, tYaw: 0, tPitch: .13, tDist: 2, sway: 0 };
@@ -143,35 +147,46 @@ export async function createScene(opt) {
   let vw = 1, vh = 1, dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
   function resize() {
-    vw = canvas.clientWidth || 1; vh = canvas.clientHeight || 1;
+    vw = canvas.clientWidth || 1; vh = canvas.clientHeight || 1; size = opt.size();
     renderer.setPixelRatio(dpr);
     renderer.setSize(vw, vh, false);
     camera.aspect = vw / vh; camera.updateProjectionMatrix();
     // the three screens always fit; the tower too, except on upright windows where it would make everything tiny
-    const t = Math.tan(FOV * Math.PI / 360), half = camera.aspect < 1 ? .82 : 1.02;
-    view.tDist = Math.min(4.6, Math.max(half / t / camera.aspect + .3, .52 / t));
+    const half = camera.aspect < 1 ? .82 : 1.02;
+    view.tDist = Math.min(4.6, Math.max(half / TAN / camera.aspect + .3, .52 / TAN));
     if (!raf && clock) view.dist = view.tDist;
   }
 
-  const eyeV = new T.Vector3(), corner = new T.Vector3();
+  const TAN = Math.tan(FOV * Math.PI / 360), corner = new T.Vector3(), at = new T.Vector3(), here = new T.Vector3(), near = new T.Vector3();
+  const glass = centre.face.getWorldPosition(new T.Vector3());
+  let lean = 0, leanTo = 0;                      // 0 the desk, 1 in front of the screen
   function placeCamera(dt) {
     const k = still ? 1 : 1 - Math.pow(.02, dt);
     view.yaw += (view.tYaw - view.yaw) * k; view.pitch += (view.tPitch - view.pitch) * k; view.dist += (view.tDist - view.dist) * k;
     lookNow.lerp(look, still ? 1 : 1 - Math.pow(.05, dt));
+    if (still) lean = leanTo; else lean += Math.max(-dt / 1.15, Math.min(dt / 1.25, leanTo - lean));
+    const e = lean < .5 ? 4 * lean * lean * lean : 1 - Math.pow(-2 * lean + 2, 3) / 2;
     const yaw = view.yaw + (still ? 0 : Math.sin(clock * .25) * .015 + lookNow.x * .06);
     const pitch = view.pitch + (still ? 0 : lookNow.y * .03);
-    camera.position.set(target.x + view.dist * Math.sin(yaw) * Math.cos(pitch), target.y + view.dist * Math.sin(pitch), target.z + view.dist * Math.cos(yaw) * Math.cos(pitch));
-    camera.lookAt(target); camera.updateMatrixWorld();
+    here.set(target.x + view.dist * Math.sin(yaw) * Math.cos(pitch), target.y + view.dist * Math.sin(pitch), target.z + view.dist * Math.cos(yaw) * Math.cos(pitch));
+    // straight in front of the glass, at the distance where it measures size() pixels
+    near.set(glass.x, glass.y, glass.z + SCREEN_H * vh / (2 * TAN * size.h));
+    camera.position.lerpVectors(here, near, e); at.lerpVectors(target, glass, Math.min(1, e * 1.25));
+    camera.lookAt(at); camera.updateMatrixWorld();
   }
-  /* where the centre screen is on the page: the real <button> sits on top of it */
-  function screenRect() {
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      corner.set(sx * SCREEN_W / 2, sy * SCREEN_H / 2, 0).applyMatrix4(centre.face.matrixWorld).project(camera);
-      const x = (corner.x * .5 + .5) * vw, y = (-corner.y * .5 + .5) * vh;
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  /* px of the OS -> meters on the glass -> clip space -> px of the page, folded into one CSS matrix */
+  const m = new T.Matrix4(), box = new T.Matrix4(), page = new T.Matrix4();
+  function place() {
+    box.set(SCREEN_W / size.w, 0, 0, -SCREEN_W / 2, 0, -SCREEN_H / size.h, 0, SCREEN_H / 2, 0, 0, 0, 0, 0, 0, 0, 1);
+    page.set(vw / 2, 0, 0, vw / 2, 0, -vh / 2, 0, vh / 2, 0, 0, 0, 0, 0, 0, 0, 1);
+    m.copy(page).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse).multiply(centre.face.matrixWorld).multiply(box);
+    const a = m.elements.slice(); a[10] = 1;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, top = null;
+    for (const [px, py] of [[0, 0], [size.w, 0], [size.w, size.h], [0, size.h], [size.w / 2, 0]]) {
+      const w = a[3] * px + a[7] * py + a[15], x = (a[0] * px + a[4] * py + a[12]) / w, y = (a[1] * px + a[5] * py + a[13]) / w;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); top = { x, y };
     }
-    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    opt.place(lean === 1 ? null : `matrix3d(${a.map(v => +v.toFixed(7)).join()})`, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, top, lean);
   }
 
   // =================================================================== animation
@@ -181,7 +196,7 @@ export async function createScene(opt) {
     const t = ((h % 1) + 1) % 1, k = .5 - .5 * Math.cos(t * Math.PI * 2);
     return col.setHSL(.045 + .075 * k, 1 - .45 * k, l || .55);
   }
-  let eyeWait = 0, sideWait = 0, press = 0;
+  let sideWait = 9, press = 0;
   const mouseNow = { x: mouseHome.x, z: mouseHome.z, v: 0, yaw: 0 };
 
   function lights(dt) {
@@ -207,33 +222,30 @@ export async function createScene(opt) {
     // screens switch on one after the other, the middle one first
     panels.forEach(p => {
       if (clock > .25 + Math.abs(p.i) * .35) p.on = Math.min(1, p.on + dt * 1.8);
-      p.mat.color.setScalar(p.on); p.halo.material.opacity = p.on * (p.i ? .2 : .34);
+      if (p.i) p.mat.color.setScalar(p.on); p.halo.material.opacity = p.on * (p.i ? .2 : .34);
     });
     screenLight.intensity = centre.on * 1.5;
-    eyeWait += dt;
-    if (eyeWait >= 1 / 20 - .004){
-      const r = screenRect();
-      screens.eye.look(Math.max(-1, Math.min(1, ((look.x * .5 + .5) * vw - r.x - r.w / 2) / (vw * .4))), Math.max(-1, Math.min(1, ((-look.y * .5 + .5) * vh - r.y - r.h / 2) / (vh * .4))));
-      screens.front(eyeWait); centre.map.needsUpdate = true; eyeWait = 0;
-    }
     sideWait += dt;
     if (sideWait >= 1 || screens.dirty) { sideWait = 0; screens.dirty = false; screens.sides(); panels[0].map.needsUpdate = panels[2].map.needsUpdate = true; }
   }
-  function draw() { renderer.render(scene, camera); opt.rect(screenRect()); }
+  function draw() { renderer.render(scene, camera); place(); }
 
   // ---- slower machines: fewer pixels first, then a still picture. The page never lags for the sake of the scene.
-  let last = 0, spent = 0, frames = 0, frozen = still;
+  let last = 0, spent = 0, frames = 0, frozen = still, skip = false;
   function loop(now) {
     raf = requestAnimationFrame(loop);
     const ms = now - last; last = now;
     if (ms <= 0) return;
+    if (lean === 1 && leanTo === 1 && (skip = !skip)) { last -= ms; return; }      // reading the screen: half the frames are plenty
     update(Math.min(.05, ms / 1000)); draw();
     // judged on 1.5 s at a time; the first moments after start() do not count
     spent += ms; frames++;
     if (spent < 1500 || frames < 3) return;
     const avg = spent / frames; spent = frames = 0;
-    if (avg > 110 || (avg > 45 && dpr <= .8)) { frozen = true; stop(); settle(); }
-    else if (avg > 27 && dpr > .8) { dpr = Math.max(.75, dpr * .75); resize(); }
+    if (lean !== leanTo) return;
+    const calm = lean === 1 ? 2 : 1;
+    if (avg > 110 * calm || (avg > 45 * calm && dpr <= .8)) { frozen = true; stop(); settle(); }
+    else if (avg > 27 * calm && dpr > .8) { dpr = Math.max(.75, dpr * .75); resize(); }
   }
   function start() {
     if (raf) return;
@@ -245,17 +257,17 @@ export async function createScene(opt) {
   function settle() {
     resize();
     view.yaw = view.tYaw; view.pitch = view.tPitch; view.dist = view.tDist;
-    screens.eye.seek("open"); screens.front(0);
+    lean = leanTo;
     clock = Math.max(clock, 4); panels.forEach(p => { p.on = 1; });
-    screens.dirty = true; update(0); centre.map.needsUpdate = true; draw();
+    screens.dirty = true; update(0); draw();
   }
 
   resize();
   if (still) settle(); else { view.dist = view.tDist * 1.35; update(0); renderer.compile(scene, camera); draw(); }
-  await step("ready", 1);
+  await step("Ready", 1);
 
-  const onLive = () => { screens.dirty = true; if (!raf && frozen) { update(0); draw(); } };
-  addEventListener("ayka-live", onLive);
+  const onLive = () => { if (!raf && frozen) { update(0); draw(); } };
+  const pulse = setInterval(() => { if (screens.dirty) onLive(); }, 1000);
 
   return {
     start, stop, settle,
@@ -263,14 +275,19 @@ export async function createScene(opt) {
     /* pointer over the page, -1..1 on both axes, y up */
     point: (x, y) => { look.set(x, y); },
     press: v => { press = v; },
-    hover: v => { screens.hover = v; if (!raf) { screens.front(.2); centre.map.needsUpdate = true; draw(); } },
+    /* lean in on the middle screen, or sit back */
+    focus: v => { leanTo = v ? 1 : 0; if (v) { view.tYaw = 0; view.tPitch = .13; } if (!raf) settle(); },
+    get leaning() { return lean; },
+    /* the arrival: from further back and to the side, screens off */
+    replay: () => { if (frozen) return; lean = leanTo = 0; view.yaw = .5; view.pitch = .32; view.dist = view.tDist * 1.5; view.tYaw = 0; view.tPitch = .13; clock = .001; panels.forEach(p => { p.on = 0; }); },
+    get power() { return centre.on; },
     drag: (dx, dy) => {
-      view.tYaw = Math.max(-.75, Math.min(.75, view.tYaw - dx * .004)); view.tPitch = Math.max(.02, Math.min(.6, view.tPitch + dy * .003));
+      view.tYaw = Math.max(-.62, Math.min(.62, view.tYaw - dx * .004)); view.tPitch = Math.max(.02, Math.min(.6, view.tPitch + dy * .003));
       if (!raf) { update(0); draw(); }
     },
     recentre: () => { view.tYaw = 0; view.tPitch = .13; if (!raf) { update(0); draw(); } },
     advance: dt => { update(dt); draw(); },       // used by the tests
     info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, dpr, frozen }),
-    dispose: () => { stop(); removeEventListener("ayka-live", onLive); renderer.dispose(); }
+    dispose: () => { stop(); clearInterval(pulse); renderer.dispose(); }
   };
 }
