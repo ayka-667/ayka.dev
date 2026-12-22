@@ -1,6 +1,5 @@
 import { on, live, esc, avatarUrl, doing, STATUS, ago } from "../live.js";
 import { bio, facts } from "./content.js";
-import { ic } from "../icons.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 let off = [], ro = null;
@@ -28,22 +27,20 @@ function year(el, all) {
 }
 
 export default {
-  id: "about", title: "About me", w: 760, h: 510, key: "1", pin: true, desk: true, words: "whoami profile bio ayka github activity",
+  id: "about", title: "About me", w: 700, h: 566, key: "1", dock: 1, words: "whoami profile bio ayka github activity",
   mount(el, arg, os) {
-    el.innerHTML = `<div class="about">
-      <aside><button type="button" class="face" aria-label="Open my Discord profile"><img alt="" hidden><span class="dot"></span></button><h3>ayka</h3><p class="now" hidden></p></aside>
-      <div class="text"><p class="bio">${esc(bio())}</p>
-        <dl class="rows">${facts().map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}<dt class="pushk" hidden>Last push</dt><dd class="push" hidden></dd></dl>
-        <div class="year" hidden><h4>A year on GitHub</h4><div class="cal"><div class="months" aria-hidden="true"></div><div class="cells" role="img" aria-label="GitHub contributions over the last year"></div></div><p class="sum"></p></div>
-        <div class="acts"><button type="button" class="btn main" data-go="projects">See my projects</button><button type="button" class="btn" data-go="contact">Get in touch</button></div>
-      </div></div>`;
-    el.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) os.open(b.dataset.go); if (e.target.closest(".face")) os.open("discord"); });
+    el.innerHTML = `<div class="page about">
+      <div class="who"><button type="button" class="face" data-open="discord" aria-label="Open my Discord profile"><img alt="" hidden><span class="dot"></span></button><div><h3>ayka</h3><p class="now soft">Independent developer</p></div></div>
+      <p class="bio">${esc(bio())}</p>
+      <dl class="rows">${facts().map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}<dt class="pushk" hidden>Last push</dt><dd class="push" hidden></dd></dl>
+      <div class="year card" hidden><div class="cal"><div class="months" aria-hidden="true"></div><div class="cells" role="img" aria-label="GitHub contributions over the last year"></div></div><p class="sum"></p></div>
+      <div class="acts"><button type="button" class="btn main" data-open="projects">See my projects</button><button type="button" class="btn" data-open="contact">Get in touch</button></div></div>`;
     off = [
       on("presence", p => {
         const u = p.discord_user || {}, img = el.querySelector(".face img"), st = p.discord_status || "offline";
         if (u.avatar) { const s = avatarUrl(u, 256); if (img.src !== s) img.src = s; img.hidden = false; }
-        el.querySelector(".face .dot").className = "dot " + st; el.querySelector(".face .dot").title = STATUS[st] || st;
-        const n = el.querySelector(".now"); n.textContent = doing(p); n.hidden = false;
+        const d = el.querySelector(".face .dot"); d.className = "dot " + st; d.title = STATUS[st] || st;
+        el.querySelector(".now").textContent = doing(p);
       }),
       on("push", p => { el.querySelector(".pushk").hidden = false; const d = el.querySelector(".push"); d.hidden = false; d.innerHTML = `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a>, ${ago(p.at)}`; }),
       on("calendar", c => year(el, c))

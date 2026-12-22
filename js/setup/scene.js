@@ -53,7 +53,7 @@ export async function createScene(opt) {
   await step("Sanding the desk", .34);
 
   // ---- monitors on an arc, screens facing the chair
-  const screens = createScreens();
+  const screens = createScreens({ left: opt.left, right: opt.right });
   const tex = cv => {
     const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding;
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -77,13 +77,13 @@ export async function createScene(opt) {
     face.userData.live = true;
     room.add(root);
     // glow of the panel on the wall behind it
-    const halo = mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: glowTex, color: 0xffa64d, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false, blending: T.AdditiveBlending }), root.position.x * 1.15, y + .05, WALL_Z + .15, scene, false);
+    const halo = mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: glowTex, color: 0x9fb9bd, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false, blending: T.AdditiveBlending }), root.position.x * 1.15, y + .05, WALL_Z + .15, scene, false);
     halo.scale.set(SCREEN_W * 2.6, SCREEN_H * 2.8, 1);
     panels.push({ i, face, mat, map, halo, on: 0 });
     rowR = Math.max(rowR, RADIUS * Math.sin(a) + Math.cos(a) * SCREEN_W / 2);
   });
   const centre = panels[1];
-  const screenLight = new T.PointLight(0xffb070, 0, 1.5, 2);
+  const screenLight = new T.PointLight(0xd3dcd4, 0, 1.5, 2);
   screenLight.position.set(0, .22, .3);
   scene.add(screenLight);
   await step("Plugging in three screens", .46);
@@ -222,11 +222,12 @@ export async function createScene(opt) {
     // screens switch on one after the other, the middle one first
     panels.forEach(p => {
       if (clock > .25 + Math.abs(p.i) * .35) p.on = Math.min(1, p.on + dt * 1.8);
-      if (p.i) p.mat.color.setScalar(p.on); p.halo.material.opacity = p.on * (p.i ? .2 : .34);
+      if (p.i) p.mat.color.setScalar(p.on); p.halo.material.opacity = p.on * (p.i ? .16 : .26);
     });
-    screenLight.intensity = centre.on * 1.5;
-    sideWait += dt;
-    if (sideWait >= 1 || screens.dirty) { sideWait = 0; screens.dirty = false; screens.sides(); panels[0].map.needsUpdate = panels[2].map.needsUpdate = true; }
+    screenLight.intensity = centre.on * 1.1;
+    sideWait += dt; screens.tick(dt);
+    if (sideWait >= 1) { sideWait = 0; screens.dirtyR = true; }          // the song moves on
+    if (screens.dirtyL || screens.dirtyR) { const d = screens.sides(); if (d.l) panels[0].map.needsUpdate = true; if (d.r) panels[2].map.needsUpdate = true; }
   }
   function draw() { renderer.render(scene, camera); place(); }
 
@@ -259,7 +260,7 @@ export async function createScene(opt) {
     view.yaw = view.tYaw; view.pitch = view.tPitch; view.dist = view.tDist;
     lean = leanTo;
     clock = Math.max(clock, 4); panels.forEach(p => { p.on = 1; });
-    screens.dirty = true; update(0); draw();
+    screens.dirtyL = screens.dirtyR = true; update(0); draw();
   }
 
   resize();
@@ -267,7 +268,7 @@ export async function createScene(opt) {
   await step("Ready", 1);
 
   const onLive = () => { if (!raf && frozen) { update(0); draw(); } };
-  const pulse = setInterval(() => { if (screens.dirty) onLive(); }, 1000);
+  const pulse = setInterval(() => { if (screens.dirtyR) onLive(); }, 1000);
 
   return {
     start, stop, settle,

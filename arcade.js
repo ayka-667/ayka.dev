@@ -5,7 +5,7 @@
 var root = document.getElementById("game"), cv = document.getElementById("game-cv"), ctx = cv.getContext("2d");
 var FONT = '"JetBrains Mono","Cascadia Mono",Consolas,Menlo,monospace';
 var C = { bg: "#010203", fg: "#c9d1d9", hi: "#f0f6fc", dim: "#6e7681", line: "#2d333b", green: "#7ee787", blue: "#79c0ff",
-	purple: "#d2a8ff", red: "#ff7b72", yellow: "#e3b341", orange: "#ffa657", faint: "#1c2128", mid: "#3b434c" };
+	purple: "#8fd6c9", red: "#ff7b72", yellow: "#e3b341", orange: "#ffa657", faint: "#1c2128", mid: "#3b434c" };
 
 function load(k, d){ try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e){ return d; } }
 function save(k, v){ try { localStorage.setItem(k, v); } catch (e){} }
@@ -228,7 +228,7 @@ function layout(g){
 	g = g || MENU;
 	COLS = g.cols;
 	DPR = Math.min(devicePixelRatio || 1, 2);
-	W = innerWidth; H = innerHeight;
+	W = root.clientWidth || innerWidth; H = root.clientHeight || innerHeight;   /* the whole page, or a window of the desktop */
 	cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
 	var maxFs = g.rows ? Math.floor((H - 16) / (g.rows * 1.2)) : Math.floor(H / 34);
 	fs = Math.floor(Math.min(W - 16, 1100) / COLS / 0.6);
@@ -1782,6 +1782,8 @@ var MENU = { cols: 56, aspect: 1.3 };
 var GAMES = [BUGHUNT, SERPENT, BREAKER, TYPERUSH, RUNNER, IDLE];
 var mode = "off", cur = null, sel = clamp(+load("ayka-arc-sel", "0") || 0, 0, GAMES.length - 1), T = 0, mT = 0, K = {}, BN = null;
 var raf = 0, last = 0, isOpen = false, newHi = false, lastScore = 0, drag = null, hitsUI = [], typedN = -1;
+/* solo: started from the Games app on one game, in a window. asleep: that window is not the active one */
+var solo = false, asleep = false;
 
 function hiOf(g){ return +load(g.hiKey || "ayka-arc-hi-" + g.id, "0") || 0; }
 function setHi(g, v){ save(g.hiKey || "ayka-arc-hi-" + g.id, String(Math.floor(v))); }
@@ -1810,6 +1812,7 @@ function focusText(){ try { ti.focus({ preventScroll: true }); } catch (e){ ti.f
 function blurText(){ if (document.activeElement === ti) ti.blur(); }
 
 function toMenu(){
+	if (solo){ closeArcade(); return; }
 	if (cur && cur.leave) cur.leave();
 	var from = mode;
 	cur = null; mode = "menu"; mT = 0; BN = null; K = {};
@@ -2023,12 +2026,12 @@ function onKey(e, down){
 	else if (mode === "over"){ if (confirmKey(e) && mT > 1 && !e.repeat) play(); }
 	else if (mode === "paused"){ if (confirmKey(e) || key === "p") pause(false); }
 }
-addEventListener("keydown", function(e){ if (isOpen) onKey(e, true); }, true);
-addEventListener("keyup", function(e){ if (isOpen) onKey(e, false); }, true);
+addEventListener("keydown", function(e){ if (isOpen && !asleep) onKey(e, true); }, true);
+addEventListener("keyup", function(e){ if (isOpen && !asleep) onKey(e, false); }, true);
 
 var xBtn = document.getElementById("game-x");
 xBtn.addEventListener("click", function(e){ e.stopPropagation(); closeArcade(); });
-function wpos(e){ return { x: (e.clientX - ox) / cw, y: (e.clientY - oy) / cw }; }
+function wpos(e){ var r = root.getBoundingClientRect(); return { x: (e.clientX - r.left - ox) / cw, y: (e.clientY - r.top - oy) / cw }; }
 function hitUI(p){
 	for (var i = 0; i < hitsUI.length; i++){
 		var h = hitsUI[i];
@@ -2071,6 +2074,7 @@ root.addEventListener("pointercancel", endDrag);
 	root.addEventListener(t, function(e){ e.stopPropagation(); if (t !== "touchstart" && e.cancelable && e.target !== ti) e.preventDefault(); }, { passive: false });
 });
 addEventListener("resize", function(){ if (isOpen) layout(cur || MENU); });
+if (window.ResizeObserver) new ResizeObserver(function(){ if (isOpen && root.clientWidth) layout(cur || MENU); }).observe(root);
 addEventListener("blur", function(){ K = {}; if (isOpen) pause(true); });
 document.addEventListener("visibilitychange", function(){
 	if (!isOpen || !document.hidden) return;
@@ -2079,9 +2083,11 @@ document.addEventListener("visibilitychange", function(){
 });
 addEventListener("pagehide", function(){ if (cur && cur.leave) cur.leave(); });
 
-function openArcade(){
+function openArcade(id){
 	if (isOpen) return;
-	isOpen = true;
+	isOpen = true; asleep = false;
+	var one = GAMES.filter(function(g){ return g.id === id; })[0];
+	solo = !!one;
 	root.hidden = false;
 	document.documentElement.style.overflow = "hidden";
 	dispatchEvent(new CustomEvent("ayka-game", { detail: true }));
@@ -2090,16 +2096,22 @@ function openArcade(){
 	layout(MENU);
 	mode = "unlock"; mT = 0; typedN = -1;
 	FX.warp = 2.5; clearFx(); flash(0.6);
-	SFX.unlock();
+	if (!solo) SFX.unlock();
 	K = {}; last = 0;
+	if (solo){ FX.warp = 0; toTitle(one); startMusic(); }
 	cancelAnimationFrame(raf);
 	raf = requestAnimationFrame(frame);
+}
+function nap(v){
+	if (!isOpen || asleep === !!v) return;
+	asleep = !!v;
+	if (asleep){ pause(true); K = {}; blurText(); stopMusic(); } else { audio(); startMusic(); }
 }
 function closeArcade(){
 	if (!isOpen) return;
 	if (cur && cur.leave) cur.leave();
 	cur = null;
-	isOpen = false;
+	isOpen = false; solo = false;
 	root.hidden = true;
 	document.documentElement.style.overflow = "";
 	stopMusic();
@@ -2108,5 +2120,5 @@ function closeArcade(){
 	blurText();
 	dispatchEvent(new CustomEvent("ayka-game", { detail: false }));
 }
-window.AykaArcade = { open: openArcade, close: closeArcade };
+window.AykaArcade = { open: openArcade, close: closeArcade, nap: nap, busy: function(){ return isOpen && !asleep; } };
 })();

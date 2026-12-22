@@ -6,6 +6,8 @@ import { startLive } from "./os/live.js";
 const root = document.documentElement, $ = id => document.getElementById(id);
 const setup = $("setup"), osEl = $("os"), door = $("screen-btn"), bubble = $("bubble"), hint = $("su-hint"), bar = $("boot-bar"), log = $("boot-log");
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* a game has the keyboard */
+const playing = () => !!(window.AykaArcade && window.AykaArcade.busy());
 const view = v => { if (v) { root.dataset.view = v; osEl.inert = v === "setup"; } return root.dataset.view; };
 
 let scene = null, loading = null, wanted = false, coming = "";
@@ -54,8 +56,8 @@ function load() {
   if (loading) return loading;
   step("Getting the room ready", .06);
   return loading = import("./setup/scene.js")
-    .then(m => Promise.race([document.fonts ? document.fonts.load('600 40px "IBM Plex Sans"') : 0, new Promise(r => setTimeout(r, 900))]).then(() => m))
-    .then(m => m.createScene({ canvas: $("setup-cv"), still, size, place, step, aborted: () => !wanted }))
+    .then(m => Promise.race([document.fonts ? Promise.all(['600 40px Geist', '400 17px "Geist Mono"'].map(f => document.fonts.load(f))) : 0, new Promise(r => setTimeout(r, 900))]).then(() => m))
+    .then(m => m.createScene({ canvas: $("setup-cv"), still, left: setup.dataset.left, right: setup.dataset.right, size, place, step, aborted: () => !wanted }))
     .then(s => { scene = window.aykaScene = s; setup.classList.add("ready"); return s; });
 }
 function arrive() {
@@ -98,7 +100,7 @@ function setLite(v) {
   root.classList.toggle("lite", v);
   dispatchEvent(new CustomEvent("ayka-lite"));
   if (v && view() !== "os") plain();
-  os.toast(v ? "Lite mode is on" : webgl ? "Lite mode is off. The desk is one click away in Start" : "Lite mode is off");
+  os.toast(v ? "Lite mode is on" : "Lite mode is off");
 }
 
 // ------------------------------------------------------------------ pointer
@@ -126,20 +128,20 @@ $("su-skip").addEventListener("click", plain);
 // ------------------------------------------------------------------ keyboard
 const ARROWS = { ArrowLeft: [-40, 0], ArrowRight: [40, 0], ArrowUp: [0, 30], ArrowDown: [0, -30] };
 addEventListener("keydown", e => {
-  if (!$("game").hidden) return;
+  if (playing()) return;
   if (view() !== "setup") return os.key(e);
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const onButton = e.target.closest && e.target.closest("button");
   if (!scene) { if (e.key === "Escape") plain(); return; }
   if (e.key === "Enter" && !onButton) { e.preventDefault(); leanIn(); }
-  else if (/^[1-6t]$/i.test(e.key)) { leanIn(true); os.key(e); }
+  else if (/^[1-9t\/]$/i.test(e.key)) { leanIn(true); os.key(e); }
   else if (ARROWS[e.key]) { e.preventDefault(); scene.drag(...ARROWS[e.key]); }
   else if (e.key === "Home") scene.recentre();
   else if (e.key.toLowerCase() === "r" && !still) { os.lock(); say(); scene.replay(); }
 });
 
 // ------------------------------------------------------------------ housekeeping
-const wake = () => { if (scene && view() !== "os") document.hidden || !$("game").hidden ? scene.stop() : scene.start(); };
+const wake = () => { if (scene && view() !== "os") document.hidden || playing() && $("game").parentNode === document.body ? scene.stop() : scene.start(); };
 document.addEventListener("visibilitychange", wake);
 addEventListener("ayka-game", () => setTimeout(wake, 0));
 addEventListener("resize", () => { fit(); if (scene && view() !== "os") scene.resize(); });

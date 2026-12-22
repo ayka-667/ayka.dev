@@ -6,7 +6,7 @@ export const PROFILE_URL = "https://discord.com/users/" + DISCORD_ID;
 export const EMAIL = "contact@ayka.dev";
 const GH = "ayka-667";
 
-export const live = { presence: null, weather: null, push: null, visitors: null, calendar: null, history: null, book: null };
+export const live = { presence: null, weather: null, push: null, visitors: null, calendar: null, history: null, book: null, guild: null };
 const subs = {};
 export function on(key, fn) {
   (subs[key] = subs[key] || new Set()).add(fn);
@@ -151,6 +151,18 @@ export function repoStats(names) {
   });
 }
 
+// ------------------------------------------------------------------ the SteamTools Discord server
+/* set in index.html, on <section id="discord">: data-server, data-invite, and data-chat for the live chat (WidgetBot) */
+const srv = document.getElementById("discord").dataset;
+export const SERVER = { id: srv.server, invite: srv.invite, chat: srv.chat || "", widget: `https://discord.com/widget?id=${srv.server}&theme=dark`, live: srv.chat ? `https://e.widgetbot.io/channels/${srv.server}/${srv.chat}` : "" };
+function guild() {
+  fetch(`https://discord.com/api/v10/invites/${srv.invite.split("/").pop()}?with_counts=true`).then(r => r.ok ? r.json() : null).then(j => {
+    const g = j && j.guild; if (!g) return;
+    const img = (kind, h, size) => h ? `https://cdn.discordapp.com/${kind}/${g.id}/${h}.png?size=${size}` : "";
+    set("guild", { name: g.name, text: g.description || "", icon: img("icons", g.icon, 128), banner: img("banners", g.banner, 1024), members: j.approximate_member_count, online: j.approximate_presence_count });
+  }).catch(() => {});
+}
+
 // ------------------------------------------------------------------ my API
 /* ?localapi on localhost talks to a local worker (wrangler dev) instead of the real guestbook */
 const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]localapi\b/.test(location.search) ? "http://127.0.0.1:8787" : "https://workers-api.ayka.dev";
@@ -188,9 +200,9 @@ let started = false;
 export function startLive() {
   if (started) return;
   started = true;
-  lanyard(); weather(); lastPush(); visitors(); loadHistory(); loadBook();
+  lanyard(); weather(); lastPush(); guild(); visitors(); loadHistory(); loadBook();
   cached("ayka-gh-cal", `https://github-contributions-api.jogruber.de/v4/${GH}?y=last`, 3600000).then(d => { if (d && Array.isArray(d.contributions) && d.contributions.length) set("calendar", d.contributions); }).catch(() => {});
-  setInterval(weather, 20 * 60000);
+  setInterval(weather, 20 * 60000); setInterval(() => { if (!document.hidden) guild(); }, 3 * 60000);
   setInterval(loadHistory, 60000);
   setInterval(() => { if (!document.hidden) loadBook(); }, 45000);
 }

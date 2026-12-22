@@ -5,12 +5,12 @@ const row = (k, v) => `<span class="k">${esc(k.padEnd(12))}</span>${v}`;
 const link = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t || u)}</a>`;
 
 export default {
-  id: "terminal", title: "Terminal", w: 700, h: 430, key: "t", pin: true, desk: true, words: "shell bash command console prompt",
+  id: "terminal", title: "Terminal", w: 700, h: 430, key: "t", dock: 2, words: "shell bash command console prompt",
   mount(el, arg, os) {
     el.innerHTML = `<div class="term"><div class="out"></div><form autocomplete="off"><label><span class="ps">ayka@dev</span><span class="pa">~</span><span class="d">$</span></label><input data-autofocus aria-label="Command" spellcheck="false" autocapitalize="off" autocomplete="off"></form></div>`;
     const box = el.firstElementChild, out = el.querySelector(".out"), input = el.querySelector("input");
     const print = h => { const d = document.createElement("div"); d.innerHTML = h; out.append(d); };
-    const names = () => os.apps.map(a => a.id);
+    const names = () => os.apps.filter(a => !a.hidden).map(a => a.id);
     const CMD = {
       help: ["what you can type", () => Object.keys(CMD).filter(k => CMD[k][0]).map(k => row(k, esc(CMD[k][0]))).join("\n")],
       whoami: ["who I am", () => esc(bio()) + "\n" + facts().map(([k, v]) => row(k.toLowerCase(), esc(v))).join("\n") + (live.presence ? "\n" + row("status", esc(doing(live.presence))) : "")],

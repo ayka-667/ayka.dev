@@ -9,7 +9,7 @@
 <link rel="icon" id="fav" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="description" content="ayka.dev — independent developer. Tools that do one thing, and do it well.">
-<meta name="theme-color" content="#1c1510">
+<meta name="theme-color" content="#0c151b">
 <link rel="canonical" href="https://ayka.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ayka.dev">
@@ -27,7 +27,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..500&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link href="/css/os.css" rel="stylesheet">
 <link href="/css/setup.css" rel="stylesheet">
 <script>
@@ -49,7 +49,7 @@
 	var force = /[?&]3d\b/.test(q);
 	var webgl = force || (!phone && !/[?&]no3d\b/.test(q) && gl());
 	if (force) lite = false;
-	var section = /^#(whoami|about|projects|uses|setup|music|guestbook|contact|discord|terminal|settings)$/.test(location.hash);
+	var section = /^#(whoami|about|projects|uses|setup|music|guestbook|contact|discord|browser|games|terminal|settings)$/.test(location.hash);
 	d.classList.toggle("lite", lite);
 	d.dataset.webgl = webgl ? "1" : "0";
 	d.dataset.auto = weak || phone ? "1" : "0";
@@ -66,13 +66,15 @@
 <body>
 
 <!-- the 3D desk: what visitors see first when their device can show it -->
-<div id="setup">
+<!-- data-left / data-right: address of a picture (16:9) to show on a side monitor, for instance "/screens/left.webp".
+     Empty: the code editor on the left, the SteamTools server on the right -->
+<div id="setup" data-left="" data-right="">
 	<canvas id="setup-cv" aria-hidden="true"></canvas>
 	<div class="su-shade"></div>
 	<p id="su-name"><b>ayka.dev</b><span>Independent developer</span></p>
 	<p id="su-hint"></p>
 	<div id="boot">
-		<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="12" fill="#2b1e15"/><rect x="3.7" y="3.7" width="40.6" height="40.6" rx="11.3" fill="none" stroke="#6b4a2a" stroke-width="1.4"/><circle cx="24" cy="24" r="13.5" fill="#ffb547" opacity=".22"/><circle cx="24" cy="24" r="8.5" fill="#ffb547"/><path d="M24 15.500a8.5 8.5 0 0 1 8.5 8.500H24z" fill="#ffdca3"/></svg>
+		<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>
 		<div id="boot-bar" role="progressbar" aria-label="Loading the 3D desk" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
 		<p id="boot-log" aria-hidden="true"></p>
 	</div>
@@ -152,6 +154,12 @@
 		</dl></section>
 	</section>
 
+	<!-- data-chat: the id of a channel, once WidgetBot is on the server. The Discord app then shows its live chat -->
+	<section id="discord" data-server="1363222357975502878" data-invite="https://discord.com/invite/steamtoolsapp" data-chat="">
+		<h2>Discord</h2>
+		<p><a href="https://discord.com/invite/steamtoolsapp">Join the SteamTools server</a></p>
+	</section>
+
 	<section id="contact">
 		<h2>Contact</h2>
 		<p>Email: <a href="mailto:contact@ayka.dev">contact@ayka.dev</a></p>
@@ -178,7 +186,7 @@ function unlock(){
 	if (loading) return;
 	loading = true;
 	var s = document.createElement("script");
-	s.src = "/arcade.js?v=2";
+	s.src = "/arcade.js?v=3";
 	s.onload = function(){ loading = false; if (window.AykaArcade) window.AykaArcade.open(); };
 	s.onerror = function(){ loading = false; };
 	document.head.appendChild(s);
@@ -208,9 +216,10 @@ addEventListener("touchend", function(e){
 	if (Math.max(Math.abs(dx), Math.abs(dy)) < 30){ buf = []; return; }
 	push(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
 }, { passive: true, capture: true });
-try { console.log("%c↑ ↑ ↓ ↓ ← → ← →", "color:#ffb547;font:14px monospace"); } catch (e){}
+try { console.log("%c↑ ↑ ↓ ↓ ← → ← →", "color:#f0cd92;font:14px monospace"); } catch (e){}
 })();
 </script>
+<script type="module" src="/js/main.js"></script>
 <script type="module" src="/js/main.js"></script>
 
 </body>

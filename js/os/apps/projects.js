@@ -1,36 +1,25 @@
 import { repoStats, esc, ago } from "../live.js";
 import { projects } from "./content.js";
+import { refuses } from "./browser.js";
 import { ic } from "../icons.js";
-
+let show = null;
 export default {
-  id: "projects", title: "Projects", w: 820, h: 500, key: "2", pin: true, desk: true, words: "work code apps steamtools sysdvr yourstake folder explorer",
-  mount(el) {
-    const list = projects();
-    el.innerHTML = `<div class="files">
-      <div class="path">${ic("desk")}<span>ayka</span><i>›</i><b>Projects</b><em>${list.length} items</em></div>
-      <div class="split"><div class="tbl" role="listbox" aria-label="Projects">
-        <div class="hd" aria-hidden="true"><span>Name</span><span>Type</span><span>Stars</span><span>Updated</span></div>
-        ${list.map((p, i) => `<button type="button" role="option" class="row" data-i="${i}" aria-selected="false"><span class="nm"><i class="k-${esc(p.kind)}">${ic(p.kind === "web" ? "globe" : "code")}</i>${esc(p.name)}</span><span>${p.kind === "web" ? "Website" : "GitHub repo"}</span><span class="st">…</span><span class="up">…</span></button>`).join("")}
-      </div><div class="info" aria-live="polite"></div></div></div>`;
-    const info = el.querySelector(".info"), stats = [];
+  id: "projects", title: "Projects", w: 820, h: 500, key: "2", dock: 1, side: true, words: "work code apps steamtools sysdvr yourstake",
+  mount(el, arg) {
+    const list = projects(), stats = [];
     let cur = 0;
-    const show = i => {
-      cur = i; const p = list[i], s = stats[i];
-      el.querySelectorAll(".row").forEach((r, k) => r.setAttribute("aria-selected", k === i));
-      info.innerHTML = `<div class="big k-${esc(p.kind)}">${ic(p.kind === "web" ? "globe" : "code")}</div><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p>
-        ${s ? `<dl class="rows">${s.langs.length ? `<dt>Written in</dt><dd>${esc(s.langs.join(", "))}</dd>` : ""}<dt>Updated</dt><dd>${ago(s.updated)}</dd>${s.count > 1 ? `<dt>Repos</dt><dd>${s.count}</dd>` : ""}</dl>` : ""}
-        <div class="acts"><a class="btn main" href="${esc(p.url)}" target="_blank" rel="noopener">${p.kind === "web" ? "Open the site" : "Open on GitHub"}${ic("out")}</a>${p.kind === "web" && (p.src || s) ? `<a class="btn" href="${esc(p.src || s.url)}" target="_blank" rel="noopener">Source code</a>` : ""}</div>`;
+    el.innerHTML = `<div class="split"><aside class="side"><h4>Projects</h4><div role="tablist" aria-label="Projects">${list.map((p, i) => `<button type="button" role="tab" class="it" data-i="${i}">${ic(p.kind === "web" ? "globe" : "code")}<span>${esc(p.name)}</span></button>`).join("")}</div></aside><div class="page proj" role="tabpanel"></div></div>`;
+    const main = el.querySelector(".proj"), tabs = [...el.querySelectorAll("[role=tab]")];
+    show = i => {
+      cur = i; const p = list[i], s = stats[i], inside = p.kind === "web" && !refuses(p.url);
+      tabs.forEach((t, k) => { t.setAttribute("aria-selected", k === i); t.tabIndex = k === i ? 0 : -1; });
+      main.innerHTML = `<h3>${esc(p.name)}</h3><p class="lead">${esc(p.desc)}</p>
+        <div class="stats">${s ? `<div class="card"><b>${s.stars}</b><span>${s.stars === 1 ? "star" : "stars"} on GitHub</span></div>${s.langs.length ? `<div class="card"><b>${esc(s.langs[0])}</b><span>${s.langs.length > 1 ? "with " + esc(s.langs.slice(1).join(", ")) : "main language"}</span></div>` : ""}<div class="card"><b>${ago(s.updated).replace(" ago", "")}</b><span>since the last update</span></div>` : ""}</div>
+        <div class="acts">${inside ? `<button type="button" class="btn main" data-open="browser" data-arg="${esc(p.url)}">Open the site</button>` : `<a class="btn main" href="${esc(p.url)}" target="_blank" rel="noopener">${p.kind === "web" ? "Open the site" : "Open on GitHub"}${ic("out")}</a>`}${p.kind === "web" && (p.src || s) ? `<a class="btn" href="${esc(p.src || s.url)}" target="_blank" rel="noopener">Source code${ic("out")}</a>` : ""}</div>`;
     };
-    el.querySelectorAll(".row").forEach((r, i) => {
-      r.onclick = () => show(i);
-      r.ondblclick = () => window.open(list[i].url, "_blank", "noopener");
-      r.onkeydown = e => { const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0; if (!d) return; e.preventDefault(); const n = el.querySelectorAll(".row")[(i + d + list.length) % list.length]; n.focus(); n.click(); };
-      repoStats(list[i].repos).then(s => {
-        stats[i] = s;
-        r.querySelector(".st").innerHTML = s ? ic("star") + s.stars : "–"; r.querySelector(".up").textContent = s ? ago(s.updated) : "–";
-        if (cur === i) show(i);
-      });
-    });
-    show(0);
-  }
+    tabs.forEach((t, i) => { t.onclick = () => show(i); t.onkeydown = e => { const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0; if (!d) return; e.preventDefault(); const n = (i + d + list.length) % list.length; show(n); tabs[n].focus(); }; });
+    list.forEach((p, i) => repoStats(p.repos).then(s => { stats[i] = s; if (cur === i && el.isConnected) show(i); }));
+    this.receive(el, arg); if (arg == null) show(0);
+  },
+  receive(el, arg) { if (arg == null) return; const i = projects().findIndex(p => p.name === arg); show(Math.max(0, i)); }
 };

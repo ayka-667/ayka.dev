@@ -1,15 +1,15 @@
 import { on, live, esc, isAdmin, signBook, pinMessage, hideMessage, loadBook } from "../live.js";
 import { ic } from "../icons.js";
-const HUES = ["#c4553b", "#d98a2b", "#7f9a5c", "#5f8a86", "#a8743f", "#b0703f"];
+const HUES = ["#93473a", "#b8762b", "#4c8a63", "#24757c", "#3c6a99", "#56676f"];
 const hue = s => HUES[[...s].reduce((a, c) => (a * 31 + c.codePointAt(0)) >>> 0, 7) % HUES.length];
 const when = at => { const d = new Date(at); return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); };
 let off = [];
 export default {
-  id: "guestbook", title: "Guestbook", w: 560, h: 560, key: "5", pin: true, desk: true, words: "messages sign comments book visitors",
+  id: "guestbook", title: "Guestbook", w: 560, h: 560, key: "7", dock: 1, words: "messages sign comments book visitors",
   mount(el, arg, os) {
     el.innerHTML = `<div class="book"><ul class="msgs" tabindex="0" aria-label="Messages"><li class="soft">Loading messages…</li></ul>
       <form autocomplete="off"><input class="who" maxlength="24" placeholder="Your name" aria-label="Your name" spellcheck="false">
-        <div class="write"><textarea class="msg" maxlength="200" rows="1" placeholder="Leave a message" aria-label="Your message" required></textarea><button type="submit" class="btn main" aria-label="Send">${ic("send")}<span>Send</span></button></div>
+        <div class="write"><textarea class="msg" maxlength="200" rows="1" placeholder="Leave a message" aria-label="Your message" required></textarea><button type="submit" class="send" aria-label="Send">${ic("send")}</button></div>
         <input class="hp" name="website" tabindex="-1" aria-hidden="true"><p class="state" role="status"></p></form></div>`;
     const list = el.querySelector(".msgs"), form = el.querySelector("form"), who = el.querySelector(".who"), msg = el.querySelector(".msg"), state = el.querySelector(".state"), send = form.querySelector("button");
     try { who.value = localStorage.getItem("ayka-gb-name") || ""; } catch (e) {}

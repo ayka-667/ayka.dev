@@ -6,16 +6,16 @@ const SAY = { search: "Looking it up on YouTube…", load: "Syncing…", sync: "
 let off = [], timer = 0;
 
 export default {
-  id: "music", title: "Music", w: 760, h: 548, key: "4", pin: true, desk: true, words: "songs listening history player spotify youtube volume",
+  id: "music", title: "Music", w: 780, h: 540, key: "5", dock: 1, side: true, words: "songs listening history player spotify youtube volume",
   mount(el) {
-    el.innerHTML = `<div class="music">
-      <div class="np"><div class="cover"><img alt="" hidden><div class="none">${ic("note")}</div><div class="video"></div><button type="button" class="unblock" hidden>${ic("play")}Start the sound</button></div>
+    el.innerHTML = `<div class="split music">
+      <div class="side np"><div class="cover"><img alt="" hidden><div class="none">${ic("note")}</div><div class="video"></div><button type="button" class="unblock" hidden>${ic("play")}Start the sound</button></div>
         <div class="meta"><h3></h3><p class="by"></p><p class="al"></p><div class="prog" hidden><i><b></b></i><span></span><span></span></div></div>
         <div class="acts"><button type="button" class="btn main go"></button><a class="btn yt" target="_blank" rel="noopener" hidden>YouTube Music${ic("out")}</a></div>
         <p class="say" role="status"></p>
         <div class="vol"><button type="button" class="mute"></button><input type="range" min="0" max="100" step="1" aria-label="Volume"><output></output></div>
       </div>
-      <div class="past"><h4>Recently played</h4><ul></ul></div></div>`;
+      <div class="page past"><h3>Recently played</h3><ul></ul></div></div>`;
     const $ = s => el.querySelector(s), img = $(".cover img"), go = $(".go"), range = $(".vol input");
     const now = () => currentTrack(live.presence);
 
