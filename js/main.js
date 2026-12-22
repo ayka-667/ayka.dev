@@ -30,15 +30,20 @@ function size() {
   let w = Math.round(h * r); w -= (vw - w) % 2;            // even margins: the text lands on whole pixels
   return { w, h };
 }
+/* on a big screen the whole desktop grows: it is laid out for about 880 pixels of height, then scaled up */
+let grown = 1;
+function grow(w, h) { const k = Math.min(h / 880, w / 1240); return k < 1.08 ? 1 : Math.min(2.5, Math.round(k * 20) / 20); }
 function fit() {
-  if (view() === "os") { osEl.style.width = osEl.style.height = osEl.style.transform = ""; }
-  else { const s = size(); osEl.style.width = s.w + "px"; osEl.style.height = s.h + "px"; }
-  os.resize();
+  const s = view() === "os" ? { w: innerWidth, h: innerHeight } : size();
+  grown = grow(s.w, s.h); osEl.style.setProperty("--k", grown);
+  if (view() === "os") osEl.style.width = osEl.style.height = osEl.style.transform = "";
+  else { osEl.style.width = s.w / grown + "px"; osEl.style.height = s.h / grown + "px"; }
+  os.resize(grown);
 }
 function place(matrix, r, top, lean) {
   if (view() === "os") return;
   const s = size();
-  osEl.style.transform = matrix || `translate(${(innerWidth - s.w) / 2}px,${(innerHeight - s.h) / 2}px)`;
+  osEl.style.transform = (matrix || `translate(${(innerWidth - s.w) / 2}px,${(innerHeight - s.h) / 2}px)`) + (grown === 1 ? "" : ` scale(${grown})`);
   osEl.style.opacity = scene ? Math.min(1, scene.power * 1.4) : 1;       // the panel lights up with the others
   if (view() === "screen" && coming && lean > .84) {        // close enough: the lock screen slides away, then the first window opens
     os.unlock();

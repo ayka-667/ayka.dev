@@ -12,6 +12,8 @@ export function createWM(desk, hooks) {
 
   const area = () => { const s = small(); return { w: desk.clientWidth, y: s ? 40 : TOP, h: desk.clientHeight - (s ? 40 : TOP + DOCK) }; };
   const small = () => desk.clientWidth < 700;
+  /* the desktop can be scaled as a whole: pointer pixels -> desktop pixels */
+  const zoom = () => desk.getBoundingClientRect().width / desk.offsetWidth || 1;
   const changed = () => hooks.changed(wins, active);
 
   function place(w) {
@@ -102,7 +104,7 @@ export function createWM(desk, hooks) {
     // ---- move
     w.el.addEventListener("pointerdown", e => {
       if (e.button || !grip(e.target) || small()) return;
-      const o = desk.getBoundingClientRect(); let sx = e.clientX, sy = e.clientY, x0 = w.x, y0 = w.y, moving = false, snap = null;
+      const o = desk.getBoundingClientRect(), z = zoom(); let sx = e.clientX, sy = e.clientY, x0 = w.x, y0 = w.y, moving = false, snap = null;
       const move = ev => {
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (!moving) {
@@ -111,12 +113,12 @@ export function createWM(desk, hooks) {
           w.el.classList.add("moving"); desk.classList.add("dragging");
           if (w.max || w.snap) {                     // pulled off an edge: back to its own size, under the pointer
             const r = w.el.getBoundingClientRect(), k = (ev.clientX - r.left) / r.width;
-            w.max = false; w.snap = null; x0 = ev.clientX - o.left - w.w * k; y0 = ev.clientY - o.top - 18; sx = ev.clientX; sy = ev.clientY;
+            w.max = false; w.snap = null; x0 = (ev.clientX - o.left) / z - w.w * k; y0 = (ev.clientY - o.top) / z - 18; sx = ev.clientX; sy = ev.clientY;
             w.x = x0; w.y = y0; place(w); return;
           }
         }
-        w.x = x0 + ev.clientX - sx; w.y = y0 + ev.clientY - sy; place(w);
-        const px = ev.clientX - o.left, py = ev.clientY - o.top, a = area();
+        w.x = x0 + (ev.clientX - sx) / z; w.y = y0 + (ev.clientY - sy) / z; place(w);
+        const px = (ev.clientX - o.left) / z, py = (ev.clientY - o.top) / z, a = area();
         snap = py < a.y - 14 ? "max" : px < 10 ? "left" : px > a.w - 10 ? "right" : null;
         ghost.hidden = !snap;
         if (snap) Object.assign(ghost.style, { left: snap === "right" ? "calc(50% + 4px)" : "8px", width: snap === "max" ? "calc(100% - 16px)" : "calc(50% - 12px)", top: a.y + "px", height: a.h + "px", zIndex: top });
@@ -144,10 +146,10 @@ export function createWM(desk, hooks) {
     w.el.querySelectorAll(".rz").forEach(h => h.addEventListener("pointerdown", e => {
       if (e.button) return;
       e.preventDefault(); h.setPointerCapture(e.pointerId);
-      const d = h.dataset.d, s = { x: w.el.offsetLeft, y: w.el.offsetTop, w: w.el.offsetWidth, h: w.el.offsetHeight }, sx = e.clientX, sy = e.clientY;
+      const d = h.dataset.d, s = { x: w.el.offsetLeft, y: w.el.offsetTop, w: w.el.offsetWidth, h: w.el.offsetHeight }, sx = e.clientX, sy = e.clientY, z = zoom();
       w.snap = null; w.max = false; w.el.classList.add("moving"); desk.classList.add("dragging");
       const move = ev => {
-        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        const dx = (ev.clientX - sx) / z, dy = (ev.clientY - sy) / z;
         w.x = s.x; w.y = s.y; w.w = s.w; w.h = s.h;
         if (d.includes("e")) w.w = Math.max(MIN_W, s.w + dx);
         if (d.includes("s")) w.h = Math.max(MIN_H, s.h + dy);

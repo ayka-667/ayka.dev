@@ -21,13 +21,13 @@ export function createOS(el, hooks) {
         <button type="button" class="wg wg-time glass" data-panel="cc"></button>
         <button type="button" class="wg wg-music glass" data-open="music" hidden></button>
         <button type="button" class="wg wg-git glass" data-open="about" hidden></button>
-        <button type="button" class="wg wg-disc glass" data-open="discord" hidden></button>
+        <button type="button" class="wg wg-disc glass" data-open="discord" data-arg="server" hidden></button>
       </div>
       <ul class="home" aria-label="Apps"></ul>
     </div>
     <header class="bar">
       <div class="isle glass"><button type="button" class="logo" aria-haspopup="dialog" aria-label="Search and apps">${LOGO}</button><b class="here">Desktop</b></div>
-      <div class="isle glass"><button type="button" class="b-music" data-open="music" hidden></button><button type="button" class="b-me" data-open="discord" aria-label="Discord"><img alt="" hidden><span class="dot"></span></button><button type="button" class="b-cc" aria-haspopup="dialog" aria-expanded="false"><span class="b-wx"></span><time></time></button></div>
+      <div class="isle glass"><button type="button" class="b-music" data-open="music" hidden></button><button type="button" class="b-me" data-open="discord" data-arg="me" aria-label="Discord"><img alt="" hidden><span class="dot"></span></button><button type="button" class="b-cc" aria-haspopup="dialog" aria-expanded="false"><span class="b-wx"></span><time></time></button></div>
     </header>
     <nav class="dock glass" aria-label="Dock"></nav>
     <div class="find panel glass" role="dialog" aria-label="Search and apps" hidden><label>${ic("search")}<input type="text" placeholder="Search apps, projects or the web" aria-label="Search apps, projects or the web" spellcheck="false" autocomplete="off"></label><div class="hits"></div></div>
@@ -38,8 +38,9 @@ export function createOS(el, hooks) {
   const $ = s => el.querySelector(s), desk = $(".desk"), wall = $(".wall"), lock = $(".lock"), find = $(".find"), cc = $(".cc"), ctx = $(".ctx"), dock = $(".dock"), home = $(".home");
   const small = () => el.clientWidth < 700;
 
+  let grown = 1;                      // how much the page enlarges the whole desktop (main.js)
   function drawWall() {
-    const k = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(el.clientWidth * k), h = Math.round(el.clientHeight * k);
+    const k = Math.min((window.devicePixelRatio || 1) * grown, 2.5), w = Math.round(el.clientWidth * k), h = Math.round(el.clientHeight * k);
     if (!w || !h || (wall.width === w && wall.height === h)) return;
     wall.width = w; wall.height = h; paint(wall.getContext("2d"), w, h, 0);
     const c = lock.querySelector("canvas"); c.width = Math.min(w, 1280); c.height = Math.round(c.width * h / w); c.getContext("2d").drawImage(wall, 0, 0, c.width, c.height);
@@ -106,7 +107,7 @@ export function createOS(el, hooks) {
   function drawCC() {
     const w = live.weather, p = live.push, v = live.visitors, lite = hooks.isLite(), pr = live.presence, u = pr && pr.discord_user;
     cc.innerHTML = `
-      <button type="button" class="glass cc-me" data-open="discord">${u ? `<img src="${esc(avatarUrl(u, 128))}" alt="">` : `<i>${ic("person")}</i>`}<span><b>${esc((u && (u.global_name || u.username)) || "ayka")}</b><small>${esc(pr ? doing(pr) : "Independent developer")}</small></span></button>
+      <button type="button" class="glass cc-me" data-open="discord" data-arg="me">${u ? `<img src="${esc(avatarUrl(u, 128))}" alt="">` : `<i>${ic("person")}</i>`}<span><b>${esc((u && (u.global_name || u.username)) || "ayka")}</b><small>${esc(pr ? doing(pr) : "Independent developer")}</small></span></button>
       <div class="glass cc-time"><strong>${parisTime()}</strong><p>${parisDate(null, true)} in Paris</p><p class="soft">${versusYou()}${asleep() ? ", so I'm probably asleep" : ""}</p>
         <dl>${w ? `<dt>Weather</dt><dd>${w.temp}°C, ${w.text.toLowerCase()}</dd>` : ""}${p ? `<dt>Last push</dt><dd><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a>, ${ago(p.at)}</dd>` : ""}${v ? `<dt>Visitors</dt><dd>${v.toLocaleString("en-GB")}</dd>` : ""}</dl></div>
       <div class="glass cc-vol"><button type="button" class="mute" aria-label="Mute">${ic(player.muted ? "mute" : "vol")}</button><input type="range" min="0" max="100" aria-label="Volume" value="${player.muted ? 0 : player.vol}" style="--p:${player.muted ? 0 : player.vol}%"></div>
@@ -165,7 +166,7 @@ export function createOS(el, hooks) {
     e.preventDefault(); shut();
     ctx.innerHTML = [["find", "search", "Search"], ["terminal", "code", "Open terminal"], ["tidy", "min", "Show the desktop"], ...(hooks.canLeave() ? [["leave", "desk", "Back to the desk"]] : [])].map(([k, i, t]) => `<button type="button" role="menuitem" data-c="${k}">${ic(i)}${t}</button>`).join("");
     ctx.hidden = false;
-    const o = el.getBoundingClientRect(); ctx.style.left = Math.min(e.clientX - o.left, el.clientWidth - ctx.offsetWidth - 8) + "px"; ctx.style.top = Math.min(e.clientY - o.top, el.clientHeight - ctx.offsetHeight - 8) + "px";
+    const o = el.getBoundingClientRect(); ctx.style.left = Math.min((e.clientX - o.left) / grown, el.clientWidth - ctx.offsetWidth - 8) + "px"; ctx.style.top = Math.min((e.clientY - o.top) / grown, el.clientHeight - ctx.offsetHeight - 8) + "px";
   });
   ctx.addEventListener("click", e => { const b = e.target.closest("[data-c]"); if (!b) return; shut(); const k = b.dataset.c; if (k === "find") openFind(); if (k === "terminal") os.open("terminal"); if (k === "tidy") wm.minimiseAll(); if (k === "leave") hooks.leave(); });
 
@@ -192,5 +193,5 @@ export function createOS(el, hooks) {
     else if (k === "r" && hooks.canLeave()) hooks.replay();
   }
 
-  return Object.assign(os, { el, key, resize() { drawWall(); wm.relayout(); }, locked: true, lock() { this.locked = true; lock.classList.remove("open"); }, unlock() { this.locked = false; lock.classList.add("open"); } });
+  return Object.assign(os, { el, key, resize(k) { grown = k || 1; drawWall(); wm.relayout(); }, locked: true, lock() { this.locked = true; lock.classList.remove("open"); }, unlock() { this.locked = false; lock.classList.add("open"); } });
 }

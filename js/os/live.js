@@ -6,7 +6,7 @@ export const PROFILE_URL = "https://discord.com/users/" + DISCORD_ID;
 export const EMAIL = "contact@ayka.dev";
 const GH = "ayka-667";
 
-export const live = { presence: null, weather: null, push: null, visitors: null, calendar: null, history: null, book: null, guild: null };
+export const live = { presence: null, weather: null, push: null, visitors: null, calendar: null, history: null, book: null, guild: null, members: null };
 const subs = {};
 export function on(key, fn) {
   (subs[key] = subs[key] || new Set()).add(fn);
@@ -154,13 +154,21 @@ export function repoStats(names) {
 // ------------------------------------------------------------------ the SteamTools Discord server
 /* set in index.html, on <section id="discord">: data-server, data-invite, and data-chat for the live chat (WidgetBot) */
 const srv = document.getElementById("discord").dataset;
-export const SERVER = { id: srv.server, invite: srv.invite, chat: srv.chat || "", widget: `https://discord.com/widget?id=${srv.server}&theme=dark`, live: srv.chat ? `https://e.widgetbot.io/channels/${srv.server}/${srv.chat}` : "" };
+export const SERVER = { id: srv.server, invite: srv.invite, chat: srv.chat || "", live: srv.chat ? `https://e.widgetbot.io/channels/${srv.server}/${srv.chat}` : "" };
 function guild() {
   fetch(`https://discord.com/api/v10/invites/${srv.invite.split("/").pop()}?with_counts=true`).then(r => r.ok ? r.json() : null).then(j => {
     const g = j && j.guild; if (!g) return;
     const img = (kind, h, size) => h ? `https://cdn.discordapp.com/${kind}/${g.id}/${h}.png?size=${size}` : "";
     set("guild", { name: g.name, text: g.description || "", icon: img("icons", g.icon, 128), banner: img("banners", g.banner, 1024), members: j.approximate_member_count, online: j.approximate_presence_count });
   }).catch(() => {});
+}
+
+/* who is online: Discord gives the first hundred, with what they play. Asked for only while the Discord app is open */
+export function loadMembers() {
+  return fetch(`https://discord.com/api/v10/guilds/${srv.server}/widget.json`).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => {
+    const room = Object.fromEntries((j.channels || []).map(c => [c.id, c.name]));
+    set("members", { online: j.presence_count, rooms: (j.channels || []).map(c => c.name), list: (j.members || []).map(m => ({ name: m.username, status: m.status, face: m.avatar_url, plays: m.activity ? m.activity.name : "", room: room[m.channel_id] || "" })) });
+  });
 }
 
 // ------------------------------------------------------------------ my API

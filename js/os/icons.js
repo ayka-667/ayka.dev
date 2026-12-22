@@ -26,7 +26,10 @@ const LINE = {
   send: `<path d="M12 18.5V6M6.5 11.5L12 6l5.5 5.5"/>`, chat: `<path d="M5 11.5C5 7.9 8.1 5.5 12 5.5s7 2.4 7 6-3.1 6-7 6c-.8 0-1.6-.1-2.3-.3L6.5 19l.4-3.3A5.6 5.6 0 0 1 5 11.5z"/>`, pad: `<path d="M8 8.5h8c2.5 0 3.6 2.2 4 5.500.3 2.3 0 4-1.5 4s-2.2-1.5-3-2.5h-7c-.8 1-1.5 2.5-3 2.5S3.7 16.3 4 14c.4-3.3 1.5-5.5 4-5.5z"/><path d="M8.5 11v2.5M7.2 12.2h2.5M15.5 12.2h.01"/>`, trophy: `<path d="M8 5h8v5a4 4 0 0 1-8 0zM8 6.5H5c0 3 1.2 4.5 3.3 4.7M16 6.5h3c0 3-1.2 4.5-3.3 4.7M12 14v3M9 19h6"/>`, info: `<circle cx="12" cy="12" r="7.5"/><path d="M12 11.5v4M12 8.5h.01"/>`, bolt: `<path d="M13 4L6.5 13.5H12L11 20l6.5-9.5H12z"/>`
 };
 let uid = 0;
-export const appIcon = n => { const a = APP[n]; return a ? tile(...a).split("$g").join("g" + ++uid) : ""; };
+/* an app can wear a real logo instead: put the official file in /icons and name it on #os in index.html
+   (data-icon-discord, data-icon-music, data-icon-games). A picture fills the tile, an .svg sits in the middle of it */
+const FILES = document.getElementById("os").dataset;
+export const appIcon = n => { const f = FILES["icon" + n[0].toUpperCase() + n.slice(1)]; if (f) return `<span class="file${/\.svg$/i.test(f) ? " pad" : ""}"><img src="${f.replace(/"/g, "&quot;")}" alt="" draggable="false"></span>`; const a = APP[n]; return a ? tile(...a).split("$g").join("g" + ++uid) : ""; };
 export const ic = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LINE[n] || ""}</svg>`;
 /* the mark: a full moon, a lamp left on in the dark */
 export const LOGO = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-opacity=".4" stroke-width="1.5"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>`;

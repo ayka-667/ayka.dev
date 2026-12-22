@@ -82,7 +82,8 @@
 </div>
 
 <!-- the desktop, built by js/os/shell.js: on the glass of the middle monitor, or on the whole page without 3D -->
-<div id="os" role="region" aria-label="ayka's desktop"></div>
+<!-- real logos for the apps: put the official files in /icons, then for example data-icon-discord="/icons/discord.svg" -->
+<div id="os" role="region" aria-label="ayka's desktop" data-icon-discord="" data-icon-music="" data-icon-games=""></div>
 <button id="screen-btn" type="button" aria-label="Click to log in to ayka's desktop"></button>
 <div id="bubble" aria-hidden="true"><span>Click to log in</span></div>
 
@@ -171,7 +172,7 @@
 	</section>
 </main>
 
-<div id="game" hidden role="application" aria-label="hidden mini game"><canvas id="game-cv"></canvas><button id="game-x" type="button">[ esc ]</button></div>
+<div id="game" hidden role="application" aria-label="Arcade"><canvas id="game-cv"></canvas></div>
 
 <script>
 /* ---------- hidden arcade: ↑ ↑ ↓ ↓ ← → ← → (or the same swipes on a phone). The games load only then. ---------- */
@@ -186,7 +187,7 @@ function unlock(){
 	if (loading) return;
 	loading = true;
 	var s = document.createElement("script");
-	s.src = "/arcade.js?v=3";
+	s.src = "/arcade.js?v=4";
 	s.onload = function(){ loading = false; if (window.AykaArcade) window.AykaArcade.open(); };
 	s.onerror = function(){ loading = false; };
 	document.head.appendChild(s);
