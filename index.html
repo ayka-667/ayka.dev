@@ -29,6 +29,34 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 
+<link href="/css/setup.css" rel="stylesheet">
+<script>
+/* which door: the 3D setup, or straight in (phones, lite mode, no real WebGL, link to a section).
+   ?3d and ?no3d force one or the other. */
+(function(){
+	var d = document.documentElement, q = location.search, c = navigator.connection || {}, saved = null;
+	try { saved = localStorage.getItem("ayka-lite"); } catch (e){}
+	var phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+	var weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!c.saveData;
+	var lite = saved === "1" || (saved !== "0" && weak);
+	function gl(){
+		try {
+			var o = { failIfMajorPerformanceCaveat: true }, k = document.createElement("canvas");
+			return !!(k.getContext("webgl2", o) || k.getContext("webgl", o));
+		} catch (e){ return false; }
+	}
+	var can = /[?&]3d\b/.test(q) || (!phone && !lite && !/[?&]no3d\b/.test(q) && gl());
+	var section = /^#(whoami|projects|uses|music|guestbook|contact)$/.test(location.hash);
+	d.dataset.can3d = can ? "1" : "0";
+	d.dataset.view = can && !section ? "setup" : "site";
+	if (d.dataset.view === "setup") ["main", "setup/scene", "setup/props", "setup/screens", "eye", "vendor/three"].forEach(function(f){
+		var l = document.createElement("link");
+		l.rel = "modulepreload"; l.href = "/js/" + f + ".js";
+		document.head.appendChild(l);
+	});
+})();
+</script>
+
 <style>
 :root{
 	--bg:#010203;
@@ -613,6 +641,20 @@ noscript .ns{position:relative;z-index:50;max-width:70ch;margin:4em auto;padding
 
 <body class="intro">
 
+<!-- the 3D setup: what visitors see first when their device can show it -->
+<div id="setup">
+	<canvas id="setup-cv" aria-hidden="true"></canvas>
+	<div class="su-shade"></div>
+	<button id="screen-btn" type="button" aria-label="Log in: open ayka's desktop"></button>
+	<p id="su-name"><b>ayka.dev</b><span>independent developer</span></p>
+	<p id="su-hint">click the screen to log in <span>· drag to look around</span></p>
+	<div id="boot">
+		<div id="boot-log" aria-hidden="true"></div>
+		<div id="boot-bar" role="progressbar" aria-label="Loading the 3D setup" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+	</div>
+	<button id="su-skip" type="button">[ skip 3d ]</button>
+</div>
+
 <!-- ascii render target -->
 <div id="stage" aria-hidden="true">
 	<canvas id="glyphs"></canvas>
@@ -763,6 +805,7 @@ noscript .ns{position:relative;z-index:50;max-width:70ch;margin:4em auto;padding
 </main>
 
 <nav id="bar" aria-label="Status bar">
+	<button id="to-setup" type="button" title="back to the desk" hidden>‹ setup</button>
 	<a id="dc" aria-haspopup="dialog" aria-expanded="false" href="https://discord.com/users/1198196468272603196" target="_blank" rel="noopener" title="discord profile">
 		<span class="dc-av"><img id="dc-img" alt="" hidden><span class="dot" id="dc-dot"></span></span>
 		<b id="dc-name" class="rgb">ayka</b><span class="txt" id="dc-txt"></span>
@@ -816,6 +859,9 @@ noscript .ns{position:relative;z-index:50;max-width:70ch;margin:4em auto;padding
 "use strict";
 
 var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* live values, shared with the monitors of the 3D setup */
+var LIVE = window.AykaLive = { presence: null, weather: "", push: "", visitors: "" };
+function live(k, v){ LIVE[k] = v; dispatchEvent(new CustomEvent("ayka-live", { detail: k })); }
 /* a reload must start from the top: the browser would otherwise restore the old scroll position
    and the intro would play behind the content boxes */
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -1583,6 +1629,7 @@ function blit(){
 
 var body = document.body;
 var phase = "loading";
+var covered = document.documentElement.dataset.view === "setup";   /* the 3D setup is in front */
 var t0 = 0, lastT = 0, lastFrame = 0, ema = 0, frames = 0, rafId = 0, curT = 0;
 var stage = document.getElementById("stage");
 
@@ -1686,7 +1733,7 @@ var rzT = 0;
 addEventListener("resize", function(){
 	clearTimeout(rzT);
 	rzT = setTimeout(function(){
-		if (phase === "loading") return;
+		if (phase === "loading" || covered) return;
 		layout();
 		if (!rafId) renderStatic(curT);
 		sizeSite();
@@ -1697,7 +1744,7 @@ addEventListener("resize", function(){
 /* nothing to draw while the tab is in the background */
 document.addEventListener("visibilitychange", function(){
 	if (document.hidden){ cancelAnimationFrame(rafId); rafId = 0; }
-	else if (phase !== "loading" && !gameOpen && !(reduce && phase === "site")){ lastFrame = 0; startLoop(); }
+	else if (phase !== "loading" && !gameOpen && !covered && !(reduce && phase === "site")){ lastFrame = 0; startLoop(); }
 });
 
 /* the hidden game covers everything: stop drawing the site behind it */
@@ -1705,7 +1752,7 @@ var gameOpen = false;
 addEventListener("ayka-game", function(e){
 	gameOpen = !!e.detail;
 	if (gameOpen){ cancelAnimationFrame(rafId); rafId = 0; }
-	else if (phase !== "loading" && !document.hidden && !(reduce && phase === "site")){ lastFrame = 0; startLoop(); }
+	else if (phase !== "loading" && !document.hidden && !covered && !(reduce && phase === "site")){ lastFrame = 0; startLoop(); }
 });
 
 /* footer toggle for lite mode */
@@ -1742,7 +1789,18 @@ var fontsReady = document.fonts && document.fonts.load
 	])
 	: Promise.resolve();
 fontsReady.then(function(){}, function(){}).then(function(){
-	requestAnimationFrame(function(){ setTimeout(boot, 0); });
+	if (!covered) requestAnimationFrame(function(){ setTimeout(boot, 0); });
+});
+addEventListener("ayka-setup", function(e){
+	covered = !!e.detail;
+	if (covered){ cancelAnimationFrame(rafId); rafId = 0; }
+	else if (phase === "loading") boot();
+	else {
+		if (gcv.width !== COLS * CWP || Math.ceil(innerWidth / CW) > COLS || Math.ceil(innerHeight / CH) > ROWS) layout();
+		sizeSite();
+		if (!document.hidden && !gameOpen && !(reduce && phase === "site")){ lastFrame = 0; startLoop(); }
+		else if (!rafId) renderStatic(curT);
+	}
 });
 
 /* =====================================================================
@@ -1876,6 +1934,7 @@ function showWx(d){
 	var w = wxOf(d.code, d.day), t = Math.round(d.temp);
 	wx = { txt: "· " + w[1] + " " + t + "°C", desc: t + "°C" + (w[2] ? ", " + w[2] : "") };
 	tickClock();
+	live("weather", t + "°C" + (w[2] ? " " + w[2] : ""));
 }
 function loadWx(){
 	var KEY = "ayka-wx", c = null;
@@ -1967,7 +2026,7 @@ setInterval(function(){ if (presence && (presence.listening_to_spotify || (prese
 				hb = setInterval(function(){ if (ws.readyState === 1) ws.send('{"op":3}'); }, m.d.heartbeat_interval);
 				ws.send(JSON.stringify({ op: 2, d: { subscribe_to_id: DISCORD_ID } }));
 			} else if (m.op === 0 && m.d && m.d.discord_status && (m.t === "INIT_STATE" || m.t === "PRESENCE_UPDATE")){
-				presence = m.d; retry = 2000; renderPresence();
+				presence = m.d; retry = 2000; renderPresence(); live("presence", presence);
 			}
 		};
 		ws.onclose = function(){
@@ -1979,7 +2038,7 @@ setInterval(function(){ if (presence && (presence.listening_to_spotify || (prese
 	/* REST first: while the account isn't monitored by Lanyard, keep the plain "discord" link */
 	fetch("https://api.lanyard.rest/v1/users/" + DISCORD_ID).then(function(r){ return r.json(); }).then(function(j){
 		if (!j || !j.success) return;
-		presence = j.data; renderPresence();
+		presence = j.data; renderPresence(); live("presence", presence);
 		open();
 	}).catch(function(){});
 })();
@@ -2574,6 +2633,7 @@ function showGh(ev){
 	gh.title = "latest public push on GitHub: " + ev.repo;
 	gh.hidden = false;
 	document.getElementById("gh-sep").hidden = false;
+	live("push", repo + " · " + ago(ev.at));
 }
 /* the public events feed lags by hours, so also look at my own repos' "pushed_at" (always fresh)
    and keep whichever is newest; events still catch pushes to org repos */
@@ -2743,6 +2803,7 @@ function attr(s){ return esc(String(s || "")).replace(/"/g, "&quot;"); }
 		if (j.visitors == null) return;
 		document.getElementById("visitors").textContent = ("00000" + j.visitors).slice(-Math.max(6, String(j.visitors).length));
 		document.getElementById("visitors-wrap").hidden = false;
+		live("visitors", document.getElementById("visitors").textContent);
 	}).catch(function(){});
 })();
 
@@ -3038,6 +3099,7 @@ addEventListener("touchend", function(e){
 try { console.log("%c↑ ↑ ↓ ↓ ← → ← →", "color:#d2a8ff;font:14px monospace"); } catch (e){}
 })();
 </script>
+<script type="module" src="/js/main.js"></script>
 
 </body>
 </html>
