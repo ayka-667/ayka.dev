@@ -64,6 +64,8 @@ function ytIdFrom(a) {
   }
   return null;
 }
+/* Liner writes "Squeezie (Paused)" as the artist when I pause */
+const PAUSED = /\s*\((paused|en pause)\)$/i;
 /* the song I'm playing right now (Spotify or any music app), or null */
 export function currentTrack(p) {
   if (!p) return null;
@@ -73,8 +75,8 @@ export function currentTrack(p) {
   }
   const a = (p.activities || []).find(x => x.type === 2 && x.details);
   if (!a) return null;
-  const t = a.timestamps || {};
-  return { title: a.details, artist: a.state || "", by: a.state || "", album: (a.assets && a.assets.large_text) || "", art: actImage(a), start: t.start, end: t.end, app: musicApp(a), ytId: ytIdFrom(a), link: "" };
+  const by = (a.state || "").replace(PAUSED, ""), t = by !== (a.state || "") ? {} : a.timestamps || {};      // paused: no position
+  return { title: a.details, artist: by, by, album: (a.assets && a.assets.large_text) || "", art: actImage(a), start: t.start, end: t.end, app: musicApp(a), ytId: ytIdFrom(a), link: "" };
 }
 export const currentGame = p => ((p && p.activities) || []).find(a => a.type !== 2 && a.type !== 4) || null;
 export const customStatus = p => ((p && p.activities) || []).find(a => a.type === 4 && (a.state || a.emoji)) || null;
@@ -190,7 +192,10 @@ function visitors() {                      // counted once per day, server side
   try { seen = sessionStorage.getItem("ayka-visit") === "1"; } catch (e) {}
   (seen ? api("/stats") : api("/visit", { method: "POST" })).then(j => { try { sessionStorage.setItem("ayka-visit", "1"); } catch (e) {} if (j.visitors != null) set("visitors", j.visitors); }).catch(() => {});
 }
-const loadHistory = () => api("/history").then(j => set("history", (j.tracks || []).slice(0, 5)), () => { if (!live.history) set("history", { error: true }); });
+const loadHistory = () => api("/history").then(j => {
+  const l = (j.tracks || []).map(t => ({ ...t, artist: (t.artist || "").replace(PAUSED, "") }));      // the same song, paused then resumed, is one line
+  set("history", l.filter((t, i) => !i || t.title !== l[i - 1].title || t.artist !== l[i - 1].artist).slice(0, 5));
+}, () => { if (!live.history) set("history", { error: true }); });
 export const loadBook = () => api("/guestbook").then(j => set("book", j.messages || []), () => { if (!live.book || live.book.error) set("book", { error: true }); });
 export const signBook = (name, msg, website) => api("/guestbook", { method: "POST", headers: admin({ "Content-Type": "application/json" }), body: JSON.stringify({ name, msg, website }) }).then(j => {
   if (j.message) {                         // right under the pinned ones; the server keeps the latest 25

@@ -47,7 +47,7 @@ function arcade() {
   /* the audio context has to be born in the click that starts the game */
   try { if (!window.__aykaAC) { const A = window.AudioContext || window.webkitAudioContext; if (A) window.__aykaAC = new A(); } } catch (e) {}
   if (window.AykaArcade) return Promise.resolve(window.AykaArcade);
-  return loading = loading || new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/arcade.js?v=4"; s.onload = () => ok(window.AykaArcade); s.onerror = () => { loading = null; no(); }; document.head.append(s); });
+  return loading = loading || new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/arcade.js?v=6"; s.onload = () => ok(window.AykaArcade); s.onerror = () => { loading = null; no(); }; document.head.append(s); });
 }
 export const play = {
   id: "play", icon: "games", title: "Game", w: 660, h: 600, hidden: true,

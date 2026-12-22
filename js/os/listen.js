@@ -1,41 +1,19 @@
 /* Listen along: plays what I'm listening to, in step with me, through the official YouTube player.
-   The song is looked up on YouTube Music through public Piped instances (no key needed);
-   if none answers, the app shows a link to YouTube Music instead. */
+   The video is found by /api/song (YouTube's own search, on the server). If it isn't there, or the search is down,
+   the app says so and the link to YouTube Music stays. */
 import { live, on, currentTrack } from "./live.js";
 
-const PIPED = ["https://api.piped.private.coffee", "https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de", "https://pipedapi.leptons.xyz", "https://piped-api.lunar.icu"];
 export const ytSearch = t => "https://music.youtube.com/search?q=" + encodeURIComponent(t.title + " " + t.artist);
 const trackKey = t => t ? (t.title + "|" + t.artist).toLowerCase() : "";
 
-const norm = s => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[(\[](feat|ft)[^)\]]*[)\]]/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
-/* 0 = not this song. the title must appear as whole words; artists add confidence */
-function score(item, t) {
-  const want = norm(t.title), title = norm(item.title);
-  if (!want) return 0;
-  let sc = title === want ? 5 : (" " + title + " ").includes(" " + want + " ") ? 3 : 0;
-  if (!sc) return 0;
-  const hay = " " + norm(item.uploaderName) + " " + title + " ";
-  let has = false, hit = false;
-  (t.artist || "").split(/,|&|x|feat\.?|ft\.?/i).forEach(a => { a = norm(a.replace(/official/i, "")); if (a) { has = true; if (hay.includes(" " + a + " ")) { sc += 2; hit = true; } } });
-  return has && !hit ? 0 : sc;             // same title by someone else is not the song
-}
+/* a local copy of the site has no /api: it asks the real one */
+const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "https://www.ayka.dev" : "";
 const found = {};
+/* -> the id of the video, or null when YouTube doesn't have the song. Fails when the search itself does */
 function findVideo(t) {
-  const key = trackKey(t);
   if (t.ytId) return Promise.resolve(t.ytId);
-  if (found[key]) return found[key];
-  const q = encodeURIComponent((t.title + " " + t.artist).trim());
-  const tryAt = (i, filter) => {
-    if (i >= PIPED.length) return Promise.resolve(null);
-    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5000);
-    return fetch(`${PIPED[i]}/search?q=${q}&filter=${filter}`, { signal: ctl.signal }).then(r => { clearTimeout(tm); return r.ok ? r.json() : null; }).then(j => {
-      let best = null, top = 0;
-      ((j && j.items) || []).forEach(x => { if (!x.url || !x.url.startsWith("/watch?v=")) return; const s = score(x, t); if (s > top) { top = s; best = x; } });
-      if (best) return best.url.split("v=")[1].split("&")[0];
-      return filter === "music_songs" ? tryAt(i, "videos") : tryAt(i + 1, "music_songs");
-    }, () => { clearTimeout(tm); return tryAt(i + 1, "music_songs"); });
-  };
-  return found[key] = tryAt(0, "music_songs").then(id => { if (!id) delete found[key]; return id; });
+  const key = trackKey(t);
+  return found[key] = found[key] || fetch(`${API}/api/song?` + new URLSearchParams({ title: t.title, artist: t.artist })).then(r => { if (!r.ok) throw new Error("search " + r.status); return r.json(); }).then(j => j.id || null).catch(e => { delete found[key]; throw e; });
 }
 
 let ytReady = null;
@@ -53,7 +31,7 @@ function wantPos(t) {
   return Math.max(0, (Date.now() - t.start) / 1000);
 }
 
-/* state: off | search | load | sync | paused | idle | blocked | miss */
+/* state: off | search | load | sync | paused | idle | blocked | miss (not on YouTube) | down (search unavailable) */
 export const player = { on: false, state: "off", vol: 70, muted: false, cover: false };
 try { const s = JSON.parse(localStorage.getItem("ayka-vol")); if (s) { player.vol = s.v; player.muted = !!s.m; } } catch (e) {}
 const subs = new Set();
@@ -71,6 +49,8 @@ export function stopListen() {
   if (slot) slot.replaceChildren();
   player.state = "off"; player.cover = false; tell();
 }
+/* nothing to play: the previous song must not go on under the new title */
+function giveUp(state) { loaded = mine = ""; if (yt && yt.pauseVideo) yt.pauseVideo(); to(state); }
 function applyVol() {
   try { localStorage.setItem("ayka-vol", JSON.stringify({ v: player.vol, m: player.muted })); } catch (e) {}
   if (yt && yt.setVolume) { yt.setVolume(player.vol); player.muted || !player.vol ? yt.mute() : yt.unMute(); }
@@ -107,7 +87,7 @@ function sync(force) {
   playing = key; to("search");
   findVideo(t).then(id => {
     if (!player.on || playing !== key) return;
-    if (!id) return to("miss");
+    if (!id) return giveUp("miss");
     loadYT().then(() => {
       if (!player.on || playing !== key) return;
       const cur = currentTrack(live.presence), at = wantPos(cur) || 0;
@@ -121,10 +101,10 @@ function sync(force) {
       yt = new YT.Player(f, { events: {
         onReady: e => { applyVol(); const w = wantPos(currentTrack(live.presence)); if (w === null) { e.target.pauseVideo(); to("paused"); } else { e.target.seekTo(w, true); e.target.playVideo(); checkBlocked(); } },
         onStateChange: e => { if (e.data === 1) { userPaused = false; if (mine === "playing") to("sync"); } else if (e.data === 2) userPaused = mine === "playing"; },
-        onError: () => to("miss")
+        onError: () => giveUp("miss")
       } });
-    }, () => { if (player.on && playing === key) to("miss"); });
-  });
+    }).catch(() => { if (player.on && playing === key) giveUp("down"); });
+  }, () => { if (player.on && playing === key) { giveUp("down"); setTimeout(() => { if (player.on && player.state === "down" && playing === key) { playing = ""; sync(); } }, 60000); } });
 }
 on("presence", () => sync(false));
 /* the end of a pause or of a song shows up as time passing, not as an event */

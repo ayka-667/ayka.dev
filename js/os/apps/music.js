@@ -2,11 +2,11 @@ import { on, live, esc, mmss, ago, currentTrack, trackLink } from "../live.js";
 import { player, onPlayer, startListen, stopListen, setVol, toggleMute, resume, ytSearch } from "../listen.js";
 import { ic } from "../icons.js";
 
-const SAY = { search: "Looking it up on YouTube…", load: "Syncing…", sync: "In sync with ayka", paused: "ayka paused. It resumes when they do.", idle: "ayka stopped the music. Waiting for the next song…", blocked: "Your browser blocked the sound. Press play to start.", miss: "This one can't be played here." };
+const SAY = { search: "Looking it up on YouTube…", load: "Syncing…", sync: "In sync with ayka", paused: "ayka paused. It resumes when they do.", idle: "ayka stopped the music. Waiting for the next song…", blocked: "Your browser blocked the sound. Press play to start.", miss: "YouTube doesn't have this one. The next song will start by itself.", down: "The search isn't working right now. The YouTube Music button still does." };
 let off = [], timer = 0;
 
 export default {
-  id: "music", title: "Music", w: 780, h: 540, key: "5", dock: 1, side: true, words: "songs listening history player spotify youtube volume",
+  id: "music", title: "Music", w: 800, h: 580, key: "5", dock: 1, side: true, words: "songs listening history player spotify youtube volume",
   mount(el) {
     el.innerHTML = `<div class="split music">
       <div class="side np"><div class="cover"><img alt="" hidden><div class="none">${ic("note")}</div><div class="video"></div><button type="button" class="unblock" hidden>${ic("play")}Start the sound</button></div>
@@ -52,7 +52,7 @@ export default {
       onPlayer(p => {
         go.innerHTML = p.on ? ic("stop") + "Stop listening" : ic("play") + "Listen along"; go.classList.toggle("main", !p.on);
         $(".say").textContent = p.on ? SAY[p.state] || "" : "";
-        el.querySelector(".music").classList.toggle("playing", p.on && !["miss", "search"].includes(p.state)); el.querySelector(".music").classList.toggle("square", p.cover);
+        el.querySelector(".music").classList.toggle("playing", p.on && !["miss", "down", "search"].includes(p.state)); el.querySelector(".music").classList.toggle("square", p.cover);
         $(".unblock").hidden = p.state !== "blocked";
         const v = p.muted ? 0 : p.vol; range.value = v; range.style.setProperty("--p", v + "%"); range.setAttribute("aria-valuetext", p.muted ? "Muted" : v + "%");
         $(".vol output").textContent = p.muted ? "Muted" : v + "%"; $(".mute").innerHTML = ic(p.muted ? "mute" : "vol"); $(".mute").setAttribute("aria-label", p.muted ? "Unmute" : "Mute");

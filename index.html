@@ -28,8 +28,38 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..500&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link href="/css/os.css" rel="stylesheet">
-<link href="/css/setup.css" rel="stylesheet">
+<link href="/css/os.css?v=6" rel="stylesheet">
+<link href="/css/setup.css?v=6" rel="stylesheet">
+<!-- v=6: browsers keep the scripts and styles for hours. After a change to any of them, raise this number everywhere
+     in this file (and for arcade.js, in js/os/apps/games.js), or visitors get a mix of old and new files -->
+<script type="importmap">
+{"imports":{
+"/js/os/apps/about.js":"/js/os/apps/about.js?v=6",
+"/js/os/apps/browser.js":"/js/os/apps/browser.js?v=6",
+"/js/os/apps/contact.js":"/js/os/apps/contact.js?v=6",
+"/js/os/apps/content.js":"/js/os/apps/content.js?v=6",
+"/js/os/apps/discord.js":"/js/os/apps/discord.js?v=6",
+"/js/os/apps/games.js":"/js/os/apps/games.js?v=6",
+"/js/os/apps/guestbook.js":"/js/os/apps/guestbook.js?v=6",
+"/js/os/apps/index.js":"/js/os/apps/index.js?v=6",
+"/js/os/apps/music.js":"/js/os/apps/music.js?v=6",
+"/js/os/apps/projects.js":"/js/os/apps/projects.js?v=6",
+"/js/os/apps/settings.js":"/js/os/apps/settings.js?v=6",
+"/js/os/apps/setup.js":"/js/os/apps/setup.js?v=6",
+"/js/os/apps/terminal.js":"/js/os/apps/terminal.js?v=6",
+"/js/os/art.js":"/js/os/art.js?v=6",
+"/js/os/icons.js":"/js/os/icons.js?v=6",
+"/js/os/listen.js":"/js/os/listen.js?v=6",
+"/js/os/live.js":"/js/os/live.js?v=6",
+"/js/os/shell.js":"/js/os/shell.js?v=6",
+"/js/os/wallpaper.js":"/js/os/wallpaper.js?v=6",
+"/js/os/wm.js":"/js/os/wm.js?v=6",
+"/js/setup/props.js":"/js/setup/props.js?v=6",
+"/js/setup/scene.js":"/js/setup/scene.js?v=6",
+"/js/setup/screens.js":"/js/setup/screens.js?v=6",
+"/js/vendor/three.js":"/js/vendor/three.js?v=6"
+}}
+</script>
 <script>
 /* which door: the 3D setup, or straight to the desktop (phones and small windows, lite mode, no real WebGL,
    link to a section). ?3d and ?no3d force one or the other. */
@@ -56,7 +86,7 @@
 	d.dataset.view = webgl && !lite && !section ? "setup" : "os";
 	(d.dataset.view === "setup" ? ["setup/scene", "setup/props", "setup/screens", "vendor/three"] : []).concat(["main", "os/shell", "os/live"]).forEach(function(f){
 		var l = document.createElement("link");
-		l.rel = "modulepreload"; l.href = "/js/" + f + ".js";
+		l.rel = "modulepreload"; l.href = "/js/" + f + ".js?v=6";
 		document.head.appendChild(l);
 	});
 })();
@@ -187,7 +217,7 @@ function unlock(){
 	if (loading) return;
 	loading = true;
 	var s = document.createElement("script");
-	s.src = "/arcade.js?v=4";
+	s.src = "/arcade.js?v=6";
 	s.onload = function(){ loading = false; if (window.AykaArcade) window.AykaArcade.open(); };
 	s.onerror = function(){ loading = false; };
 	document.head.appendChild(s);
@@ -220,8 +250,7 @@ addEventListener("touchend", function(e){
 try { console.log("%c↑ ↑ ↓ ↓ ← → ← →", "color:#f0cd92;font:14px monospace"); } catch (e){}
 })();
 </script>
-<script type="module" src="/js/main.js"></script>
-<script type="module" src="/js/main.js"></script>
+<script type="module" src="/js/main.js?v=6"></script>
 
 </body>
 </html>
