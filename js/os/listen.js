@@ -1,19 +1,54 @@
 /* Listen along: plays what I'm listening to, in step with me, through the official YouTube player.
-   The video is found by /api/song (YouTube's own search, on the server). If it isn't there, or the search is down,
-   the app says so and the link to YouTube Music stays. */
+   The video is looked up on a public Invidious server (no key needed). If they are all down, /api/song asks YouTube
+   itself, when a key is set for it. If nothing answers, the app says so and the link to YouTube Music stays. */
 import { live, on, currentTrack } from "./live.js";
 
 export const ytSearch = t => "https://music.youtube.com/search?q=" + encodeURIComponent(t.title + " " + t.artist);
 const trackKey = t => t ? (t.title + "|" + t.artist).toLowerCase() : "";
 
-/* a local copy of the site has no /api: it asks the real one */
-const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "https://www.ayka.dev" : "";
+const norm = s => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[([](feat|ft)[^)\]]*[)\]]/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const OTHER = /\b(cover|karaoke|remix|sped up|slowed|nightcore|reaction|live|instrumental|8d)\b/i;
+/* 0: not this song. The title must appear as whole words, and one of the artists somewhere */
+function score(v, t) {
+  const want = norm(t.title), name = norm(v.title), who = norm(v.author), hay = ` ${who} ${name} `, tight = hay.replace(/ /g, "");
+  if (!want || !` ${name} `.includes(` ${want} `)) return 0;
+  const names = (t.artist || "").split(/,|&|;|\bx\b|\bfeat\.?|\bft\.?/i).map(norm).filter(Boolean), hits = names.filter(a => hay.includes(` ${a} `) || tight.includes(a.replace(/ /g, ""))).length;
+  if (names.length && !hits) return 0;
+  let s = 3 + hits * 2 + (name === want ? 2 : 0) + (names.some(a => who.startsWith(a)) ? 2 : 0) - (OTHER.test(v.title) && !OTHER.test(t.title) ? 6 : 0);
+  /* the right length is what keeps us in step */
+  const len = t.start && t.end ? (t.end - t.start) / 1000 : 0;
+  if (len && v.lengthSeconds) { const d = Math.abs(v.lengthSeconds - len); s += d <= 3 ? 5 : d <= 10 ? 2 : d > 60 ? -4 : 0; }
+  return s;
+}
+const ask = (url, ms) => { const c = new AbortController(), k = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal }).then(r => { if (!r.ok) throw new Error(url.split("?")[0] + " " + r.status); return r.json(); }).finally(() => clearTimeout(k)); };
+
+/* the public servers that let other sites search: the one that works today, then whatever the official list says */
+let servers = ["https://yt.chocolatemoo53.com"], listed = false;
+async function search(t) {
+  const q = "/api/v1/search?" + new URLSearchParams({ type: "video", q: (t.title.replace(/[([](feat|ft)[^)\]]*[)\]]/gi, "") + " " + t.artist).trim() });
+  for (let i = 0; ; i++) {
+    if (i >= servers.length && !listed) {
+      listed = true;
+      const l = await ask("https://api.invidious.io/instances.json?sort_by=health", 5000).catch(() => []);
+      l.forEach(x => { const o = x[1] || {}, u = (o.uri || "").replace(/\/$/, ""); if (o.type === "https" && o.api && o.cors && !servers.includes(u) && servers.length < 5) servers.push(u); });
+    }
+    if (i >= servers.length) break;
+    try {
+      const l = await ask(servers[i] + q, 7000); if (!Array.isArray(l) || !l.length) continue;
+      if (i) servers.unshift(...servers.splice(i, 1));                    // this one answers: first next time
+      return l.map(v => [score(v, t), v.videoId]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 3).map(x => x[1]);
+    } catch (e) {}
+  }
+  /* a local copy of the site has no /api: it asks the real one */
+  const api = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "https://www.ayka.dev" : "";
+  return ask(`${api}/api/song?` + new URLSearchParams({ title: t.title, artist: t.artist }), 12000).then(j => j.id ? [j.id] : []);
+}
 const found = {};
-/* -> the id of the video, or null when YouTube doesn't have the song. Fails when the search itself does */
+/* -> the best videos first, none when YouTube doesn't have the song. Fails when the search itself does */
 function findVideo(t) {
-  if (t.ytId) return Promise.resolve(t.ytId);
+  if (t.ytId) return Promise.resolve([t.ytId]);
   const key = trackKey(t);
-  return found[key] = found[key] || fetch(`${API}/api/song?` + new URLSearchParams({ title: t.title, artist: t.artist })).then(r => { if (!r.ok) throw new Error("search " + r.status); return r.json(); }).then(j => j.id || null).catch(e => { delete found[key]; throw e; });
+  return found[key] = found[key] || search(t).catch(e => { delete found[key]; throw e; });
 }
 
 let ytReady = null;
@@ -39,7 +74,7 @@ export const onPlayer = fn => { subs.add(fn); fn(player); return () => subs.dele
 const tell = () => subs.forEach(fn => fn(player));
 function to(state) { if (player.state !== state) { player.state = state; tell(); } }
 
-let yt = null, slot = null, playing = "", loaded = "", mine = "", userPaused = false;
+let yt = null, slot = null, playing = "", loaded = "", mine = "", userPaused = false, spare = [];
 
 /* host: the element the video goes in (YouTube asks for the player to stay visible) */
 export function startListen(host) { slot = host; player.on = true; userPaused = false; loadYT().catch(() => {}); tell(); sync(true); }
@@ -85,13 +120,13 @@ function sync(force) {
   }
   if (key === playing && !force) return;
   playing = key; to("search");
-  findVideo(t).then(id => {
+  findVideo(t).then(ids => {
     if (!player.on || playing !== key) return;
-    if (!id) return giveUp("miss");
+    const id = ids[0]; if (!id) return giveUp("miss");
     loadYT().then(() => {
       if (!player.on || playing !== key) return;
       const cur = currentTrack(live.presence), at = wantPos(cur) || 0;
-      loaded = key; frameKind(id); mine = wantPos(cur) === null ? "paused" : "playing"; to("load");
+      loaded = key; spare = ids.slice(1); frameKind(id); mine = wantPos(cur) === null ? "paused" : "playing"; to("load");
       if (yt) { userPaused = false; if (mine === "paused") yt.cueVideoById({ videoId: id, startSeconds: at }); else { yt.loadVideoById({ videoId: id, startSeconds: at }); checkBlocked(); } return; }
       /* own iframe so YouTube gets the page's origin + referrer (missing referrer = error 153) */
       const f = document.createElement("iframe");
@@ -101,7 +136,8 @@ function sync(force) {
       yt = new YT.Player(f, { events: {
         onReady: e => { applyVol(); const w = wantPos(currentTrack(live.presence)); if (w === null) { e.target.pauseVideo(); to("paused"); } else { e.target.seekTo(w, true); e.target.playVideo(); checkBlocked(); } },
         onStateChange: e => { if (e.data === 1) { userPaused = false; if (mine === "playing") to("sync"); } else if (e.data === 2) userPaused = mine === "playing"; },
-        onError: () => giveUp("miss")
+        /* some videos can't be played on other sites: the next best one, if there is one */
+        onError: () => { const next = spare.shift(); if (!next) return giveUp("miss"); frameKind(next); yt.loadVideoById({ videoId: next, startSeconds: wantPos(currentTrack(live.presence)) || 0 }); }
       } });
     }).catch(() => { if (player.on && playing === key) giveUp("down"); });
   }, () => { if (player.on && playing === key) { giveUp("down"); setTimeout(() => { if (player.on && player.state === "down" && playing === key) { playing = ""; sync(); } }, 60000); } });

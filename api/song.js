@@ -1,7 +1,8 @@
-/* GET /api/song?title=...&artist=...   ->   { "id": "<YouTube video id>" }  or  { "id": null }
+/* The spare wheel of "Listen along" (js/os/listen.js), for the day no public server answers.
+ * GET /api/song?title=...&artist=...   ->   { "id": "<YouTube video id>" }  or  { "id": null }
  *
- * Finds the video that "Listen along" plays, with the official YouTube Data API.
- * Needs one setting in Vercel (Settings, Environment Variables): YOUTUBE_API_KEY.
+ * Finds the video with the official YouTube Data API. It only works once a key is set in Vercel
+ * (Settings, Environment Variables): YOUTUBE_API_KEY. Without it, it answers 503 and nothing else changes.
  * YouTube allows 100 searches a day, so: only the song I'm listening to right now is ever looked up,
  * and the answer is kept by Vercel for a month (one search per song, however many visitors). */
 const DISCORD_ID = "1198196468272603196";
